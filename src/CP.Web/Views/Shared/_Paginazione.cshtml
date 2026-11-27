@@ -1,0 +1,15 @@
+@model (int Pagina, int Pagine, Func<int, string?> Link)
+@* Paginazione degli elenchi: precedente, posizione, successiva. *@
+@{
+    var (pagina, pagine, link) = Model;
+}
+@if (pagine > 1)
+{
+    <nav class="d-flex justify-content-between align-items-center mt-3" aria-label="Pagine">
+        @if (pagina > 1) { <a class="btn btn-outline-secondary btn-sm" href="@link(pagina - 1)"><i class="ri-arrow-left-s-line" aria-hidden="true"></i> Precedente</a> }
+        else { <span></span> }
+        <span class="small text-body-secondary">Pagina @pagina di @pagine</span>
+        @if (pagina < pagine) { <a class="btn btn-outline-secondary btn-sm" href="@link(pagina + 1)">Successiva <i class="ri-arrow-right-s-line" aria-hidden="true"></i></a> }
+        else { <span></span> }
+    </nav>
+}

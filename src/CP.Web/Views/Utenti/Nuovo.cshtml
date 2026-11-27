@@ -1,0 +1,17 @@
+@model StaffForm
+@{
+    ViewData["Title"] = "Invita utente";
+}
+<div class="breadcrumb-titolo mb-3"><h1 class="titolo-pagina mb-0">Invita un utente dello staff</h1></div>
+
+<div class="card radius-15 p-3 p-md-4">
+    <form asp-action="Nuovo" method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
+        <partial name="_CampiStaff" model="(Model, true, false)" />
+        <p class="small text-body-secondary mt-4 mb-0">Riceverà un'email con il link per scegliere la password (valido 3 giorni).</p>
+        <div class="d-flex justify-content-end gap-2 mt-3">
+            <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+            <button type="submit" class="btn btn-primary">Invia l'invito</button>
+        </div>
+    </form>
+</div>

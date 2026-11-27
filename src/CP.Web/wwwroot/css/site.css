@@ -1,0 +1,92 @@
+/* Piccoli adattamenti di Consulens Partner sopra il tema di ConsulensNew (assets/css, copiati invariati).
+   Molte regole vengono da wwwroot/css/site.css di ConsulensHr, con i colori presi dai token di custom.css. */
+
+/* Il logout è un POST (form + button): gli stili di ConsulensNew valgono per i link (.sidebar-footer a),
+   quindi qui il button li riprende uguali, compreso lo stato con la sidebar ridotta. */
+.sidebar-wrapper .sidebar-footer form { width: 100%; }
+.sidebar-wrapper .sidebar-footer button.sidebar-logout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  margin-top: 11px;
+  padding: 7px 12px;
+  border: 1px solid var(--sidebar-line);
+  border-radius: 8px;
+  background: transparent;
+  font-family: 'Quasimoda', 'Poppins', sans-serif;
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: .8px;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+  transition: all .3s ease-out;
+}
+.sidebar-wrapper .sidebar-footer button.sidebar-logout:hover { background: var(--consulens-hover); color: var(--consulens-nav-text); }
+
+@media (min-width: 1025px) {
+  .wrapper.toggled .sidebar-wrapper .sidebar-footer button.sidebar-logout { justify-content: center; padding: 8px; }
+}
+
+/* Coppie etichetta/valore nelle schede di dettaglio */
+.scheda dt { color: var(--consulens-muted); font-weight: 400; font-size: .85rem; }
+.scheda dd { color: var(--consulens-page-title); margin-bottom: .9rem; }
+
+/* Azioni di riga: le operazioni in POST sono <button> dentro un form; stesso aspetto dei link .customer-actions a del tema. */
+.customer-actions form { display: inline-flex; margin: 0; }
+.customer-actions button:not(.btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--consulens-nav-text);
+  background: var(--consulens-surface-light-blue);
+  font-size: 16px;
+  cursor: pointer;
+}
+.customer-actions button:not(.btn):hover { background: var(--consulens-hover); color: var(--consulens-accent); }
+.customer-actions button:not(.btn):focus-visible { outline: 2px solid var(--consulens-accent); outline-offset: 2px; }
+
+/* Pulsante contestuale nella barra in alto */
+.topbar-create .btn { display: flex; align-items: center; gap: 6px; white-space: nowrap; height: 35px; padding: 0 13px; }
+
+/* Barre di categorie (stile ConsulensNew) e stati come pillole */
+.invoice-filter-categories .badge-filtro-categoria { font-size: 13px; padding: 9px 12px; gap: 6px; }
+.filtro-stati { border-radius: 999px; flex-wrap: wrap; background: var(--consulens-canvas); border: 1px solid var(--consulens-border); }
+.filtro-stati .badge-filtro-categoria { border-radius: 999px; flex: 0 1 auto; padding: 6px 13px; gap: 5px; font-size: 11.5px; }
+.filtro-stati .badge-filtro-categoria:hover { background: var(--consulens-hover); }
+.filtro-stati .badge-filtro-categoria.active { background: var(--consulens-surface); box-shadow: 0 0 0 1px var(--consulens-border), 0 1px 3px var(--consulens-shadow); }
+
+/* Ricerca a tutta lunghezza negli elenchi e chip dei filtri attivi (js/chip-filtri.js) */
+.customer-filter-form .invoice-filter-client { flex: 1 1 320px; }
+.chip-filtri { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.chip-filtro { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 12px; border-radius: 999px;
+  background: var(--consulens-selected-bg); color: var(--consulens-page-title); font-size: .8rem; }
+.chip-filtro strong { font-weight: 600; }
+.chip-togli { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%;
+  color: var(--consulens-page-title); text-decoration: none; }
+.chip-togli:hover, .chip-togli:focus-visible { background: var(--consulens-hover); color: var(--consulens-accent); }
+
+/* Elenco vuoto: icona su sfondo tondo e messaggio */
+td.elenco-vuoto { text-align: center; padding: 2.5rem 1rem !important; color: var(--consulens-muted); }
+.elenco-vuoto-icona { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin-bottom: 12px;
+  border-radius: 50%; background: var(--consulens-canvas); border: 1px solid var(--consulens-border); color: var(--consulens-accent); font-size: 24px; }
+
+/* Permessi dello staff: caselle in griglia */
+.griglia-permessi { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 24px; }
+.griglia-permessi .form-check { margin: 0; }
+
+/* Registro attività: prima e dopo in JSON, a scomparsa */
+.registro-dettaglio summary { cursor: pointer; color: var(--consulens-accent); font-size: .85rem; }
+.registro-dettaglio pre { max-height: 260px; overflow: auto; margin: 8px 0 0; padding: 10px; border-radius: 8px;
+  background: var(--consulens-canvas); border: 1px solid var(--consulens-border); font-size: 12px; white-space: pre-wrap; word-break: break-word; }
+
+/* Panoramica provvisoria */
+.prossime-sezioni { columns: 2 240px; padding-left: 1.1rem; margin: 0; }
+.prossime-sezioni li { margin-bottom: 6px; break-inside: avoid; }

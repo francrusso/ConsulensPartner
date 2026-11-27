@@ -1,0 +1,71 @@
+@model RegistroViewModel
+@{
+    ViewData["Title"] = "Registro attività";
+    string? Pagina(int n) => Url.Action("Index", new { q = Model.Ricerca, tipo = Model.Tipo, pagina = n });
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Registro attività</h1>
+    <span class="small text-body-secondary">@Model.Totale @(Model.Totale == 1 ? "voce" : "voci")</span>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca per azione, email dell'autore o id" aria-label="Cerca nel registro" value="@Model.Ricerca" />
+                </div>
+            </div>
+            <div>
+                <label for="tipo" class="visually-hidden">Filtra per oggetto</label>
+                <select id="tipo" name="tipo" class="form-select" aria-label="Filtra per oggetto">
+                    <option value="">Tutti gli oggetti</option>
+                    @foreach (var t in Model.Tipi) { <option value="@t" selected="@(t == Model.Tipo)">@t</option> }
+                </select>
+            </div>
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Data</th>
+                    <th scope="col">Azione</th>
+                    <th scope="col">Oggetto</th>
+                    <th scope="col">Autore</th>
+                    <th scope="col">Dettaglio</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Voci.Count == 0)
+                {
+                    <tr><td colspan="5" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-history-line"></i></span><div>Nessuna voce</div></td></tr>
+                }
+                @foreach (var v in Model.Voci)
+                {
+                    <tr>
+                        <td data-label="Data" class="text-nowrap">@v.Data.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td data-label="Azione">@RegistroAttivita.Etichetta(v.Azione)<div class="small text-body-secondary">@v.Azione</div></td>
+                        <td data-label="Oggetto">@v.TipoOggetto<div class="small text-body-secondary text-break">@v.OggettoId</div></td>
+                        <td data-label="Autore">@(v.AutoreEmail ?? "automatico")@if (v.Ip is not null) { <div class="small text-body-secondary">@v.Ip</div> }</td>
+                        <td data-label="Dettaglio">
+                            @if (v.Prima is not null || v.Dopo is not null)
+                            {
+                                <details class="registro-dettaglio">
+                                    <summary>Prima e dopo</summary>
+                                    @if (v.Prima is not null) { <div class="small mt-2">Prima</div><pre>@v.Prima</pre> }
+                                    @if (v.Dopo is not null) { <div class="small mt-2">Dopo</div><pre>@v.Dopo</pre> }
+                                </details>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+</section>

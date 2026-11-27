@@ -1,0 +1,98 @@
+# Guida allo sviluppo
+
+Come avviare il progetto, configurarlo e lanciare i test. Il piano complessivo è in
+[piano-migrazione.md](piano-migrazione.md).
+
+## Requisiti
+
+- .NET SDK 10 (`dotnet --version` ≥ 10.0).
+- Nient'altro per lavorare in locale: il database è SQLite, in un file. SQL Server serve solo per provare il provider
+  della produzione (vedi sotto).
+
+## Avvio in locale
+
+Una volta sola, negli user-secrets (mai in `appsettings.json`):
+
+```bash
+dotnet user-secrets set "ConnectionStrings:Default" "Data Source=App_Data/partner.db" --project src/CP.Web
+```
+
+```bash
+dotnet user-secrets set "Seed:Amministratore:Email" "tua-email@esempio.it" --project src/CP.Web
+```
+
+```bash
+dotnet user-secrets set "Seed:Amministratore:Password" "una-password-di-almeno-12-caratteri-con-simbolo!" --project src/CP.Web
+```
+
+Poi:
+
+```bash
+dotnet run --project src/CP.Web
+```
+
+L'app risponde su http://localhost:5310. Al primo avvio crea il database `src/CP.Web/App_Data/partner.db` (escluso da
+git), i ruoli e il super amministratore indicato. Senza `Seed:Amministratore:Password` il super amministratore nasce
+come un invito: la password si sceglie da "Password dimenticata?" (con le email spente il link finisce nel log).
+
+## Configurazione
+
+| Chiave | A cosa serve |
+|---|---|
+| `ConnectionStrings:Default` | `Data Source=…` = SQLite in locale; altrimenti SQL Server (es. `Server=…;Database=ConsulensPartner;…`). Obbligatoria. |
+| `Seed:Amministratore:Email`, `Password`, `Nome` | Super amministratore creato all'avvio se non esiste (ha anche il ruolo Staff). |
+| `Email:Host`, `Porta` (587), `Ssl` (true), `Utente`, `Password`, `Mittente`, `NomeMittente` | Server SMTP per inviti, recupero password e cambio email. Senza `Host` e `Mittente` le email sono spente e i link compaiono a schermo (inviti) o nel log (recupero). `System.Net.Mail` non supporta il TLS implicito della porta 465: usare la 587 (STARTTLS). |
+| `App:UrlPubblico` | Indirizzo pubblico usato nei link delle email. In produzione è obbligatorio di fatto: non ci si fida dell'header `Host`. |
+| `Database:ApplicaMigrazioni` | `true` = prepara lo schema all'avvio anche fuori da Development. |
+
+### SQL Server in locale (facoltativo)
+
+Per provare il provider della produzione basta un SQL Server in Docker e la stringa di connessione negli user-secrets:
+
+```bash
+dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost,1433;Database=ConsulensPartner;User Id=sa;Password=LA-TUA-PASSWORD;TrustServerCertificate=True" --project src/CP.Web
+```
+
+Le migrazioni per SQL Server nascono con la messa in produzione (fase 8 del piano): fino ad allora, su un database
+SQL Server vuoto, lo schema si crea dal modello all'avvio in sviluppo.
+
+## Accessi
+
+- **Ruoli**: `Amministratore` (super amministratore, ha anche `Staff`), `Staff`, `Partner`.
+- **Permessi dello staff**: claim `cp:permesso` in `AspNetUserClaims`, uno per sezione (`PermessoStaff`). Ogni sezione del
+  back office si protegge con `[Authorize(Policy = Policy.Commissioni)]` e simili; il super amministratore passa sempre.
+  Utenti dello staff e registro attività: `[Authorize(Roles = Ruoli.Amministratore)]`.
+- **Password**: almeno 12 caratteri con maiuscola, minuscola, numero e simbolo (regola del vecchio portale). Blocco di
+  15 minuti dopo 5 tentativi sbagliati; in più, per indirizzo IP, al massimo 30 login ogni 15 minuti e 10 richieste di
+  recupero all'ora.
+- **Sessione**: cookie `cp.auth` di 12 ore rinnovate mentre si lavora; con "Ricorda accesso" 30 giorni. Un utente
+  disattivato, con permessi cambiati o con la password cambiata perde le sessioni aperte entro 5 minuti.
+- **Link**: inviti 3 giorni; "Password dimenticata?" 20 minuti; conferma della nuova email 3 giorni. Ogni link vale una volta.
+- **Password del vecchio portale**: gli hash bcrypt importati si verificano con `HasherPassword` e al primo accesso
+  riuscito Identity li riscrive nel proprio formato. Nessuno deve reimpostare la password.
+- **Registro attività**: `RegistroAttivita` scrive chi ha fatto cosa, con prima e dopo in JSON (tabella `Registro`).
+
+## Test
+
+```bash
+dotnet test ConsulensPartner.sln
+```
+
+- `tests/CP.Tests/Domain`: regole pure (permessi, voci di registro, hash delle password).
+- `tests/CP.Tests/Web`: l'app completa in memoria (`AppFactory`) su SQLite, con le email finte (`EmailFinte`).
+  `factory.CreaAmministratore(email)`, `CreaStaff(email, permessi…)` e `CreaUtente(...)` creano gli utenti,
+  `client.Accedi(email)` fa il login, `client.InviaForm(pagina, azione, campi)` legge il token antiforgery e invia il
+  form. Gli errori del server finiscono in `factory.ErroriServer`.
+
+## Regole del progetto
+
+Le stesse di ConsulensHr:
+
+- **Lingua**: codice, nomi di dominio, commenti e messaggi in italiano.
+- **Build severa**: `TreatWarningsAsErrors` per tutti i progetti; versioni dei pacchetti in `Directory.Packages.props`.
+- **Regole di business nel dominio**, con `DomainException`; i controller usano `Prova(...)` di `AppController`.
+- **Grafica**: i file di `wwwroot/assets` sono quelli di ConsulensNew, presi invariati dalla copia di ConsulensHr (stessa
+  versione su cui è costruito il layout); gli stili propri sono in `wwwroot/css/site.css`, con i colori dai token di
+  `custom.css`. Per le pagine nuove usare i componenti esistenti (`titolo-pagina`, card `radius-15`, `customer-directory`,
+  `invoice-filter-bar`, `customer-actions`).
+- **Segreti** solo negli user-secrets o nelle variabili d'ambiente; documenti caricati e file importati mai nel repository.

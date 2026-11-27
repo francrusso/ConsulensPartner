@@ -1,0 +1,174 @@
+@inject UtenteCorrente Utente
+@*
+    Struttura ripresa da ConsulensNew e ConsulensHr (sidebar + topbar + page-content) per avere la stessa estetica.
+    Le pagine di accesso (login, password) impostano ViewData["AuthPanel"]: niente menù né barra in alto.
+*@
+@{
+    var autenticato = User.Identity?.IsAuthenticated == true && ViewData["AuthPanel"] is not true;
+
+    // Pulsante "aggiungi" nella barra in alto: dipende dalla sezione e da chi guarda. Url null = nessun pulsante.
+    var sezione = (ViewContext.RouteData.Values["controller"] as string ?? "").ToLowerInvariant();
+    (string? Url, string Etichetta, string Icona) azione = sezione switch
+    {
+        "utenti" when Utente.IsAmministratore => (Url.Action("Nuovo", "Utenti"), "Invita utente", "ri-user-add-line"),
+        _ => (null, "", ""),
+    };
+}
+<!DOCTYPE html>
+<html lang="it" class="@(ViewData["AuthPanel"] is true ? "auth-panel-page" : "")">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] | Consulens Partner</title>
+    <link rel="icon" href="~/assets/images/favicon-32x32.png" type="image/png" sizes="32x32" asp-append-version="true" />
+    <link rel="icon" href="~/assets/images/favicon-192x192.png" type="image/png" sizes="192x192" asp-append-version="true" />
+    <link rel="apple-touch-icon" href="~/assets/images/apple-touch-icon.png" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/assets/plugins/simplebar/css/simplebar.css" />
+    <link rel="stylesheet" href="~/assets/plugins/metismenu/css/metisMenu.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="~/assets/plugins/select2/css/select2.min.css" />
+    <link rel="stylesheet" href="~/assets/css/icons.css" />
+    <link rel="stylesheet" href="~/assets/css/custom.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/assets/css/authentication.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/assets/css/app.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/assets/css/navigation.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/assets/css/responsive.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/assets/css/utilities.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/assets/css/forms.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+</head>
+
+<body>
+    <div class="wrapper">
+        @if (autenticato)
+        {
+            <div class="sidebar-wrapper">
+                <div class="sidebar-header">
+                    <div class="loghi">
+                        <img src="~/assets/images/logo-img.png" class="logo-img" alt="Consulens" id="logo-img" />
+                        <img src="~/assets/images/logo-icon.png" alt="Consulens" id="logo-icon" style="display:none" width="50" />
+                    </div>
+                    <button type="button" class="toggle-btn sidebar-collapse" aria-label="Riduci o espandi il menù" aria-expanded="true">
+                        <i class="ri-side-bar-line" aria-hidden="true"></i>
+                    </button>
+                    <a href="javascript:;" class="close-menu-mobile" style="display: none">
+                        <i class="ri-close-line ri-xs icon-color-1"></i>
+                    </a>
+                </div>
+                <div class="sidebar-body" data-simplebar="true">
+                    <ul class="metismenu" id="menu">
+                        @*
+                            Voci per ruolo. Le sezioni del back office e del portale partner si aggiungono qui con le fasi
+                            successive del piano, ognuna dietro il proprio permesso (Policy.Di).
+                        *@
+                        <li>
+                            <a asp-controller="Home" asp-action="Index">
+                                <div class="parent-icon icon-color-1"><i class="ri-dashboard-line ri-xs"></i></div>
+                                <div class="menu-title">Panoramica</div>
+                            </a>
+                        </li>
+                        @if (Utente.IsAmministratore)
+                        {
+                            <li>
+                                <a asp-controller="Utenti" asp-action="Index">
+                                    <div class="parent-icon icon-color-1"><i class="ri-shield-user-line ri-xs"></i></div>
+                                    <div class="menu-title">Utenti</div>
+                                </a>
+                            </li>
+                            <li>
+                                <a asp-controller="Registro" asp-action="Index">
+                                    <div class="parent-icon icon-color-1"><i class="ri-history-line ri-xs"></i></div>
+                                    <div class="menu-title">Registro attività</div>
+                                </a>
+                            </li>
+                        }
+                    </ul>
+                </div>
+                <div class="sidebar-footer">
+                    <form asp-controller="Account" asp-action="Logout" method="post" class="m-0">
+                        <button type="submit" class="sidebar-logout" title="Esci">
+                            <div class="parent-icon"><i class="ri-logout-circle-line ri-xs"></i></div>
+                            <div class="menu-title-select">Esci</div>
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <header class="top-header" id="header">
+                <nav class="navbar navbar-expand">
+                    <div class="button right-topbar d-flex">
+                        <a href="javascript:;" class="toggle-btn ms-auto"><i class="ri-menu-2-line ri-xs icon-color-1"></i></a>
+                    </div>
+                    <div class="left-topbar">
+                        <a href="javascript:;" class="toggle-btn-mobile"><i class="ri-menu-2-line ri-xs icon-color-1"></i></a>
+                    </div>
+
+                    <div class="topbar-search" role="search" aria-label="Cerca nelle sezioni">
+                        <i class="ri-search-line" aria-hidden="true"></i>
+                        <input type="search" id="navigation-search" placeholder="Cerca" autocomplete="off" aria-expanded="false"
+                               aria-haspopup="true" aria-label="Cerca nelle sezioni del menù" aria-controls="navigation-search-results" />
+                        <div id="navigation-search-results" class="topbar-search-results" aria-label="Risultati ricerca" hidden></div>
+                        <span class="visually-hidden" id="navigation-search-status" role="status"></span>
+                    </div>
+
+                    <div class="right-topbar ms-auto d-flex align-items-center">
+                        <ul class="navbar-nav">
+                            @if (azione.Url is not null)
+                            {
+                                <li class="nav-item topbar-create">
+                                    <a class="btn btn-primary" href="@azione.Url" title="@azione.Etichetta">
+                                        <i class="@azione.Icona" aria-hidden="true"></i><span>@azione.Etichetta</span>
+                                    </a>
+                                </li>
+                            }
+                            <li class="nav-item topbar-profile">
+                                <a class="nav-link" asp-controller="Account" asp-action="Profilo" title="Il mio profilo">
+                                    <div class="d-flex user-box align-items-center">
+                                        <img src="~/assets/images/avatars/avatar-1.jpg" class="user-img" alt="" />
+                                        <div class="user-info">
+                                            <p class="user-name mb-0">@Utente.Nome</p>
+                                            <p class="designattion mb-0">@Utente.Ruolo</p>
+                                        </div>
+                                    </div>
+                                </a>
+                            </li>
+                        </ul>
+                    </div>
+                </nav>
+            </header>
+
+            <div class="page-wrapper">
+                <main role="main" id="body-pd" class="page-content-wrapper">
+                    <div class="page-content">
+                        <partial name="_PageBreadcrumbs" />
+                        <partial name="_Messaggi" />
+                        @RenderBody()
+                    </div>
+                    <footer class="page-footer">
+                        <p>&copy; @DateTime.Now.Year Consulens</p>
+                    </footer>
+                </main>
+            </div>
+        }
+        else
+        {
+            <div class="@(ViewData["AuthPanel"] is true ? "container-fluid p-0" : "container")">
+                <main role="main" id="body-pd">
+                    @if (ViewData["AuthPanel"] is true) { <partial name="_Messaggi" /> }
+                    @RenderBody()
+                </main>
+            </div>
+        }
+    </div>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/assets/plugins/simplebar/js/simplebar.min.js"></script>
+    <script src="~/assets/plugins/metismenu/js/metisMenu.min.js"></script>
+    <script src="~/assets/plugins/select2/js/select2.min.js"></script>
+    <script src="~/js/chip-filtri.js" asp-append-version="true"></script>
+    <script src="~/assets/js/app.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

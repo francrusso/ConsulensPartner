@@ -1,0 +1,32 @@
+@{
+    // Percorso sopra il titolo, come in ConsulensNew: sezione del menù › pagina.
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var titolo = ViewData["Title"]?.ToString();
+    (string Nome, string? Link) sezione = controller switch
+    {
+        "Home" => ("Panoramica", Url.Action("Index", "Home")),
+        "Utenti" => ("Utenti", Url.Action("Index", "Utenti")),
+        "Registro" => ("Registro attività", Url.Action("Index", "Registro")),
+        "Account" => ("Profilo", null),
+        _ => (controller, null),
+    };
+    var mostra = !string.IsNullOrWhiteSpace(titolo) && controller is not "" && ViewData["AuthPanel"] is not true;
+    // Livelli intermedi indicati dalla pagina; altrimenti solo la sezione.
+    var livelli = ViewData["Percorso"] as List<(string Nome, string? Link)>
+                  ?? (mostra && !string.Equals(sezione.Nome, titolo, StringComparison.OrdinalIgnoreCase) ? [sezione] : []);
+}
+@if (mostra)
+{
+    <nav class="page-breadcrumbs" aria-label="Percorso di navigazione">
+        <ol>
+            @foreach (var (nome, link) in livelli)
+            {
+                <li>
+                    @if (link is not null) { <a href="@link">@nome</a> } else { <span>@nome</span> }
+                    <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+                </li>
+            }
+            <li aria-current="page">@titolo</li>
+        </ol>
+    </nav>
+}

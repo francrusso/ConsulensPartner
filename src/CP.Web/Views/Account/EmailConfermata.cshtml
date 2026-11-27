@@ -1,0 +1,22 @@
+@model string
+@{
+    ViewData["Title"] = "Email confermata";
+    ViewData["AuthPanel"] = true;
+}
+<div class="auth-panel">
+    <section class="card radius-15 auth-panel-card" aria-labelledby="auth-title">
+        <img src="~/assets/images/logo-img.png" class="auth-panel-logo" alt="Consulens" />
+        <h1 class="titolo-pagina" id="auth-title">Email confermata</h1>
+        <p class="text-body-secondary">Da ora per entrare in Consulens Partner usa <strong>@Model</strong>. La password resta la stessa.</p>
+        <div class="d-grid gap-2">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <a asp-controller="Home" asp-action="Index" class="btn btn-primary">Vai alla panoramica</a>
+            }
+            else
+            {
+                <a asp-action="Login" class="btn btn-primary">Accedi</a>
+            }
+        </div>
+    </section>
+</div>

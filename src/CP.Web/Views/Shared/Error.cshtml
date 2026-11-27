@@ -1,0 +1,10 @@
+@model string
+@{
+    ViewData["Title"] = "Errore";
+}
+<h1 class="titolo-pagina mb-3">Si è verificato un errore</h1>
+<div class="card radius-15 p-4">
+    <p class="mb-2">La richiesta non è andata a buon fine. Riprova tra qualche istante; se il problema resta, comunica a Consulens questo codice:</p>
+    <p class="mb-3"><code>@Model</code></p>
+    <div><a asp-controller="Home" asp-action="Index" class="btn btn-primary">Torna alla panoramica</a></div>
+</div>

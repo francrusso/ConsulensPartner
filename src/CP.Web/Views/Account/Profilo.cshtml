@@ -1,0 +1,45 @@
+@model ProfiloViewModel
+@{
+    ViewData["Title"] = "Il mio profilo";
+}
+<div class="breadcrumb-titolo mb-3">
+    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-5">
+        <section class="card radius-15 p-4 h-100">
+            <h2 class="h6 mb-3">Dati di accesso</h2>
+            <dl class="scheda mb-3">
+                <dt>Nome</dt><dd>@Model.Nome</dd>
+                <dt>Email di accesso</dt><dd>@Model.Email</dd>
+                <dt>Ruolo</dt><dd>@Model.Ruolo</dd>
+            </dl>
+            <h3 class="h6 mb-2">Cambia email di accesso</h3>
+            @* L'email cambia solo dopo la conferma dal link inviato al nuovo indirizzo. *@
+            <form asp-action="CambiaEmail" method="post" class="d-grid gap-3">
+                <div>
+                    <label for="nuovaEmail" class="form-label">Nuova email</label>
+                    <input id="nuovaEmail" name="nuovaEmail" type="email" class="form-control" required maxlength="256" autocomplete="email" />
+                </div>
+                <partial name="_CampoPassword" model='("passwordEmail", "passwordEmail", "Password attuale", "current-password")' />
+                <p class="small text-body-secondary mb-0">Ti invieremo un link al nuovo indirizzo: fino a quando non lo apri resta valida l'email di adesso.</p>
+                <div><button type="submit" class="btn btn-outline-primary">Invia il link di conferma</button></div>
+            </form>
+        </section>
+    </div>
+    <div class="col-lg-7">
+        <section class="card radius-15 p-4 h-100">
+            <h2 class="h6 mb-3">Cambia password</h2>
+            <form asp-action="Profilo" method="post" class="d-grid gap-3" style="max-width: 460px" novalidate>
+                <div asp-validation-summary="ModelOnly" class="text-danger" role="alert"></div>
+                <partial name="_CampoPassword" model='("PasswordAttuale", "PasswordAttuale", "Password attuale", "current-password")' />
+                <partial name="_CampoPassword" model='("NuovaPassword", "NuovaPassword", "Nuova password", "new-password")' />
+                <partial name="_CampoPassword" model='("Conferma", "Conferma", "Ripeti la nuova password", "new-password")' />
+                <p class="small text-body-secondary mb-0">Almeno 12 caratteri, con maiuscole, minuscole, numeri e almeno un simbolo. Le altre sessioni aperte verranno chiuse.</p>
+                <div><button type="submit" class="btn btn-primary">Aggiorna password</button></div>
+            </form>
+        </section>
+    </div>
+</div>
+@section Scripts { <partial name="_ScriptPassword" /> }

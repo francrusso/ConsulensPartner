@@ -1,0 +1,102 @@
+@model StaffViewModel
+@inject UtenteCorrente Utente
+@{
+    ViewData["Title"] = "Utenti";
+    string NomeStato(StatoAccesso s) => s switch { StatoAccesso.Attivo => "Attivi", StatoAccesso.InvitoInAttesa => "Invito in attesa", _ => "Disattivati" };
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Utenti dello staff</h1>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca per nome o email" aria-label="Cerca utenti" value="@Model.Ricerca" />
+                </div>
+            </div>
+            @if (Model.Stato is not null) { <input type="hidden" name="stato" value="@Model.Stato" /> }
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <nav class="invoice-filter-categories filtro-stati mb-3" aria-label="Stato dell'accesso">
+        <a class="badge-filtro-categoria @(Model.Stato is null ? "active" : "")" aria-current="@(Model.Stato is null ? "page" : null)"
+           asp-action="Index" asp-route-q="@Model.Ricerca">Tutti <span>(@Model.Conteggi.Values.Sum())</span></a>
+        @foreach (var s in UtentiController.Stati)
+        {
+            <a class="badge-filtro-categoria @(Model.Stato == s ? "active" : "")" aria-current="@(Model.Stato == s ? "page" : null)"
+               asp-action="Index" asp-route-stato="@s" asp-route-q="@Model.Ricerca">@NomeStato(s) <span>(@Model.Conteggi.GetValueOrDefault(s))</span></a>
+        }
+    </nav>
+
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Persona</th>
+                    <th scope="col">Email</th>
+                    <th scope="col">Ruolo</th>
+                    <th scope="col">Permessi</th>
+                    <th scope="col">Ultimo accesso</th>
+                    <th scope="col">Stato</th>
+                    <th scope="col" class="text-end">Azioni</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Utenti.Count == 0)
+                {
+                    <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-shield-user-line"></i></span><div>Nessun utente</div></td></tr>
+                }
+                @foreach (var u in Model.Utenti)
+                {
+                    var permessi = Model.Permessi.GetValueOrDefault(u.Id) ?? [];
+                    var disattivato = u.Stato == StatoAccesso.Disattivato;
+                    var testoLink = u.Stato == StatoAccesso.InvitoInAttesa ? "Invia di nuovo l'invito" : "Invia un link per reimpostare la password";
+                    <tr class="customer-result-row">
+                        <td data-label="Persona">
+                            <a class="customer-name" asp-action="Modifica" asp-route-id="@u.Id"><i class="@(u.Amministratore ? "ri-user-star-line" : "ri-user-line")" aria-hidden="true"></i><span>@u.Nome</span></a>
+                        </td>
+                        <td data-label="Email">@u.Email</td>
+                        <td data-label="Ruolo">@(u.Amministratore ? "Super amministratore" : u.Funzione?.Nome() ?? "Staff")</td>
+                        <td data-label="Permessi">
+                            @if (u.Amministratore) { <span>Tutti</span> }
+                            else if (permessi.Count == 0) { <span class="text-body-secondary">Nessuno</span> }
+                            else { <span>@string.Join(", ", permessi.Select(p => p.Nome()))</span> }
+                        </td>
+                        <td data-label="Ultimo accesso">@(u.UltimoAccessoIl is { } d ? d.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "—")</td>
+                        <td data-label="Stato"><partial name="_StatoAccesso" model="u.Stato" /></td>
+                        <td data-label="Azioni">
+                            <div class="customer-actions justify-content-end">
+                                <a asp-action="Modifica" asp-route-id="@u.Id" title="Modifica" aria-label="Modifica @u.Email"><i class="ri-edit-line" aria-hidden="true"></i></a>
+                                @if (!disattivato)
+                                {
+                                    <form asp-action="Reinvia" asp-route-id="@u.Id" method="post">
+                                        <button type="submit" title="@testoLink" aria-label="@testoLink a @u.Email"><i class="ri-mail-send-line" aria-hidden="true"></i></button>
+                                    </form>
+                                }
+                                @if (u.Id != Utente.UserId)
+                                {
+                                    <form asp-action="CambiaStato" asp-route-id="@u.Id" method="post"
+                                          onsubmit="return confirm('@(disattivato ? "Riattivare" : "Disattivare") l\'accesso di @u.Email?');">
+                                        @if (disattivato)
+                                        {
+                                            <button type="submit" title="Riattiva accesso" aria-label="Riattiva l'accesso di @u.Email"><i class="ri-user-follow-line" aria-hidden="true"></i></button>
+                                        }
+                                        else
+                                        {
+                                            <button type="submit" title="Disattiva accesso" aria-label="Disattiva l'accesso di @u.Email"><i class="ri-user-forbid-line" aria-hidden="true"></i></button>
+                                        }
+                                    </form>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
