@@ -87,6 +87,18 @@ public sealed partial class Collaboratore : Entity
     public void Sospendi(DateTime adesso) { Attivo = false; AggiornatoIl = adesso; }
     public void Riattiva(DateTime adesso) { Attivo = true; AggiornatoIl = adesso; }
 
+    /// <summary>
+    /// Collega il collaboratore all'utente WordPress proprietario dei suoi coupon (sincronizzazione dei collaboratori). Un
+    /// collegamento esistente non si cambia: va verificato a mano.
+    /// </summary>
+    public void CollegaWordPress(int idUtenteWordPress, DateTime adesso)
+    {
+        if (IdUtenteWordPress is { } attuale && attuale != idUtenteWordPress)
+            throw new DomainException("Email già associata a un altro utente WordPress: verifica manualmente il collegamento.");
+        IdUtenteWordPress = idUtenteWordPress;
+        AggiornatoIl = adesso;
+    }
+
     /// <summary>Email confermata dal collaboratore dal proprio profilo (stessa regola del salvataggio dello staff).</summary>
     public void CambiaEmail(string email, DateTime adesso) { Email = NormalizzaEmail(email); AggiornatoIl = adesso; }
 

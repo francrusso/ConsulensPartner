@@ -1,0 +1,106 @@
+@model IntegrazioniViewModel
+@using CP.Domain.Coupons
+@using CP.Domain.Integrazioni
+@{
+    ViewData["Title"] = "Integrazioni";
+    string Badge(bool si, string testoSi, string testoNo) => si ? $"<span class=\"badge bg-success\">{testoSi}</span>" : $"<span class=\"badge bg-light text-dark border\">{testoNo}</span>";
+    string ClasseEvento(StatoEvento s) => s switch
+    {
+        StatoEvento.Elaborato => "bg-success",
+        StatoEvento.Errore => "bg-danger",
+        StatoEvento.InAttesaMotore => "bg-info text-dark",
+        StatoEvento.Ricevuto => "bg-warning text-dark",
+        _ => "bg-light text-dark border",
+    };
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Integrazioni</h1>
+    <a asp-action="Index" asp-route-verifica="true" class="btn btn-outline-primary btn-sm"><i class="ri-pulse-line" aria-hidden="true"></i> Verifica le connessioni</a>
+</div>
+
+<div class="row g-3">
+    @foreach (var p in Model.Piattaforme)
+    {
+        <div class="col-lg-4">
+            <section class="card radius-15 p-3 p-md-4 h-100">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <h2 class="h6 mb-0">@p.Nome</h2>
+                    @Html.Raw(Badge(p.Configurato, "Configurato", "Non configurato"))
+                </div>
+                <p class="small mb-1">Webhook: @Html.Raw(Badge(p.WebhookConfigurato, "segreto impostato", "segreto mancante"))</p>
+                <p class="small text-body-secondary mb-2">Indirizzo: <code>@(p.Nome == "Stripe" ? Model.IndirizzoStripe : Model.IndirizzoWooCommerce)</code></p>
+                @if (p.Verifica is { } v) { <p class="small text-success mb-0"><i class="ri-checkbox-circle-line" aria-hidden="true"></i> @v</p> }
+                @if (p.Errore is { } e) { <p class="small text-danger mb-0"><i class="ri-error-warning-line" aria-hidden="true"></i> @e</p> }
+                @if (Model.Verificato && p.Verifica is null && p.Errore is null) { <p class="small text-body-secondary mb-0">Non verificato: mancano le credenziali.</p> }
+            </section>
+        </div>
+    }
+    <div class="col-lg-4">
+        <section class="card radius-15 p-3 p-md-4 h-100">
+            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                <h2 class="h6 mb-0">ActiveCampaign</h2>
+                @Html.Raw(Badge(Model.ActiveCampaign, "Configurato", "Non configurato"))
+            </div>
+            <p class="small text-body-secondary mb-0">Riceve i contatti delle segnalazioni con il tag leadCollaborazioni. L'esito di ogni invio è sulla segnalazione.</p>
+        </section>
+    </div>
+</div>
+
+<section class="card radius-15 p-3 p-md-4 mt-3">
+    <h2 class="h6 mb-1">Sincronizzazione</h2>
+    <p class="small text-body-secondary mb-3">
+        Importa i coupon partner di WooCommerce e Stripe e crea o collega i collaboratori proprietari dei coupon del vecchio plugin.
+        I coupon gestiti dal portale non cambiano. Le vendite e le commissioni arrivano con il motore delle commissioni.
+    </p>
+    @if (Model.InCorso is { } inCorso) { <div class="alert alert-info small">Sincronizzazione in corso (@inCorso): attendi che finisca.</div> }
+    <div class="d-flex flex-wrap gap-2">
+        @foreach (var (ambito, testo) in new[] { (AmbitoSincronizzazione.Tutto, "Sincronizza tutto"), (AmbitoSincronizzazione.Coupon, "Solo coupon"), (AmbitoSincronizzazione.Collaboratori, "Solo collaboratori") })
+        {
+            <form asp-action="Sincronizza" method="post">
+                <input type="hidden" name="ambito" value="@ambito" />
+                <button type="submit" class="btn @(ambito == AmbitoSincronizzazione.Tutto ? "btn-primary" : "btn-outline-primary")" disabled="@(Model.InCorso is not null)">@testo</button>
+            </form>
+        }
+    </div>
+</section>
+
+<section class="card radius-15 p-3 p-md-4 mt-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+        <h2 class="h6 mb-0">Ultimi eventi dei webhook</h2>
+        <div class="d-flex flex-wrap gap-1">
+            @foreach (var (stato, n) in Model.ConteggiEventi.OrderBy(x => x.Key)) { <span class="badge @ClasseEvento(stato)">@stato.Nome(): @n</span> }
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle">
+            <thead>
+                <tr><th scope="col">Ricevuto</th><th scope="col">Piattaforma</th><th scope="col">Evento</th><th scope="col">Stato</th><th scope="col">Tentativi</th><th scope="col"></th></tr>
+            </thead>
+            <tbody>
+                @if (Model.Eventi.Count == 0)
+                {
+                    <tr><td colspan="6" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-plug-line"></i></span><div>Nessun evento ricevuto</div></td></tr>
+                }
+                @foreach (var e in Model.Eventi)
+                {
+                    <tr>
+                        <td data-label="Ricevuto">@e.RicevutoIl.ToLocalTime().ToString("dd/MM/yyyy · HH:mm:ss")</td>
+                        <td data-label="Piattaforma">@e.Piattaforma.Nome()</td>
+                        <td data-label="Evento"><code>@e.Tipo</code></td>
+                        <td data-label="Stato">
+                            <span class="badge @ClasseEvento(e.Stato)">@e.Stato.Nome()</span>
+                            @if (e.UltimoErrore is { } err) { <div class="small text-danger">@err</div> }
+                        </td>
+                        <td data-label="Tentativi">@e.Tentativi</td>
+                        <td class="text-end">
+                            @if (e.Stato == StatoEvento.Errore)
+                            {
+                                <form asp-action="Riprova" asp-route-id="@e.Id" method="post"><button type="submit" class="btn btn-sm btn-outline-primary">Riprova</button></form>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

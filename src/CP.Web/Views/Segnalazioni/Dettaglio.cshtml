@@ -1,5 +1,6 @@
 @model CP.Domain.Lead.Segnalazione
 @using CP.Domain.Lead
+@inject UtenteCorrente Utente
 @{
     ViewData["Title"] = $"{Model.Nome} {Model.Cognome}";
     ViewData["Percorso"] = new List<(string, string?)> { ("Segnalazioni", Url.Action("Index")) };
@@ -20,6 +21,7 @@
                 <div class="col-sm-6"><dt>Partita IVA</dt><dd>@(Model.PartitaIva ?? "—")</dd></div>
                 <div class="col-sm-6"><dt>Servizio di interesse</dt><dd>@Model.Servizio</dd></div>
                 <div class="col-sm-6"><dt>Segnalato da</dt><dd><a asp-controller="Collaboratori" asp-action="Modifica" asp-route-id="@Model.CollaboratoreId">@ViewBag.Collaboratore</a> il @Model.CreatoIl.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</dd></div>
+                <div class="col-sm-6"><dt>Coupon di segnalazione</dt><dd>@if (ViewBag.Coupon is string codice) { if (Utente.Ha(PermessoStaff.Coupon)) { <a asp-controller="Coupon" asp-action="Modifica" asp-route-id="@Model.CouponId">@codice</a> } else { @codice } } else { <span>—</span> }</dd></div>
                 <div class="col-12"><dt>Note del collaboratore</dt><dd class="text-pre-wrap">@(Model.Note ?? "—")</dd></div>
             </dl>
         </section>

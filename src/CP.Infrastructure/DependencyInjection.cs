@@ -1,6 +1,8 @@
 using CP.Infrastructure.ActiveCampaign;
+using CP.Infrastructure.Analisi;
 using CP.Infrastructure.Archivio;
 using CP.Infrastructure.Email;
+using CP.Infrastructure.Pagamenti;
 using CP.Infrastructure.WooCommerce;
 using CP.Infrastructure.Identity;
 using CP.Infrastructure.Persistence;
@@ -65,10 +67,20 @@ public static class DependencyInjection
         // Servizi esterni: le chiamate partono dal server, con un tempo massimo e senza seguire redirect
         // (le credenziali non devono finire su un altro indirizzo).
         services.Configure<OpzioniWooCommerce>(configuration.GetSection("WooCommerce"));
-        services.AddHttpClient<ICatalogoProdotti, CatalogoWooCommerce>(c => c.Timeout = TimeSpan.FromSeconds(20))
+        services.AddSingleton<LimitatoreWooCommerce>();
+        services.AddHttpClient<IClienteWooCommerce, ClienteWooCommerce>(c => c.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddScoped<ICatalogoProdotti, CatalogoWooCommerce>();
+        services.Configure<OpzioniStripe>(configuration.GetSection("Stripe"));
+        services.AddHttpClient<IClienteStripe, ClienteStripe>(c => c.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
         services.Configure<OpzioniActiveCampaign>(configuration.GetSection("ActiveCampaign"));
         services.AddHttpClient<IActiveCampaign, ClienteActiveCampaign>(c => c.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+
+        // Analisi dei contratti: il PDF fino a 20 MB e la lettura del modello possono richiedere fino a 2 minuti.
+        services.Configure<OpzioniOpenAI>(configuration.GetSection("OpenAI"));
+        services.AddHttpClient<IAnalisiContratti, AnalisiContrattiOpenAI>(c => c.Timeout = TimeSpan.FromSeconds(120))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
         services.AddSingleton(TimeProvider.System);

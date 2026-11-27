@@ -32,7 +32,8 @@ dotnet run --project src/CP.Web
 ```
 
 **Finché non ci sono le migrazioni** (arrivano con la messa in produzione), su SQLite lo schema si crea solo quando il file
-del database non esiste: dopo un aggiornamento che cambia lo schema, cancella `src/CP.Web/App_Data/partner.db` e riavvia.
+del database non esiste: dopo un aggiornamento che cambia lo schema, sposta o cancella `src/CP.Web/App_Data/partner.db`
+(insieme ai file `-wal` e `-shm` accanto) e riavvia.
 Il super amministratore indicato negli user-secrets si ricrea da solo.
 
 L'app risponde su http://localhost:5310. Al primo avvio crea il database `src/CP.Web/App_Data/partner.db` (escluso da
@@ -49,7 +50,10 @@ come un invito: la password si sceglie da "Password dimenticata?" (con le email 
 | `App:UrlPubblico` | Indirizzo pubblico usato nei link delle email. In produzione è obbligatorio di fatto: non ci si fida dell'header `Host`. |
 | `Database:ApplicaMigrazioni` | `true` = prepara lo schema all'avvio anche fuori da Development. |
 | `Archivio:Percorso` | Cartella dei documenti caricati (PDF dei contratti, materiali), fuori da `wwwroot`. Predefinita: `src/CP.Web/App_Data/archivio`. |
-| `WooCommerce:Url`, `ChiaveConsumatore`, `SegretoConsumatore` | API REST di WooCommerce (https). Per ora serve solo al catalogo dei prodotti nelle regole economiche, letto e tenuto in memoria 30 minuti; senza, i prodotti si aggiungono a mano. Chiave e segreto solo negli user-secrets. |
+| `WooCommerce:Url`, `ChiaveConsumatore`, `SegretoConsumatore` | API REST di WooCommerce (https), con una chiave di un utente che gestisce WooCommerce in lettura e scrittura: catalogo dei prodotti (in memoria 30 minuti), pubblicazione dei coupon, sincronizzazione di coupon e collaboratori. Senza, i prodotti si aggiungono a mano e i coupon non si pubblicano su WooCommerce. Chiave e segreto solo negli user-secrets. |
+| `WooCommerce:SegretoWebhook` | Segreto dei webhook di WooCommerce (Impostazioni → Avanzate → Webhook), da usare per tutti i webhook verso `/api/webhooks/woocommerce`. Senza, i webhook rispondono 503. |
+| `Stripe:ChiaveSegreta`, `SegretoWebhook` | Chiave segreta di Stripe (`sk_test_…` in locale) per i codici promozionali e la sincronizzazione; segreto dell'endpoint `/api/webhooks/stripe` (`whsec_…`). In locale i webhook arrivano con `stripe listen --forward-to localhost:5310/api/webhooks/stripe`. |
+| `OpenAI:Chiave`, `Modello` (`gpt-6-astra`) | Analisi dei PDF dei contratti, che propone una regola per prodotto. Senza chiave il riquadro "Compila dal PDF" non compare. |
 | `ActiveCampaign:Url`, `Chiave` | Account ActiveCampaign (`https://nome.api-usN.com`) per le segnalazioni: contatto aggiornato e tag `leadCollaborazioni`, che deve già esistere. Senza, le segnalazioni restano "non riuscite" e si possono rimandare. |
 
 ### SQL Server in locale (facoltativo)
@@ -85,6 +89,7 @@ SQL Server vuoto, lo schema si crea dal modello all'avvio in sviluppo.
 |---|---|
 | `RinnoviContratti` | All'avvio e ogni ora rinnova tacitamente i contratti scaduti (prima succedeva a ogni apertura della pagina dei dati). |
 | `InvioSegnalazioni` | Manda ad ActiveCampaign le segnalazioni in coda; all'avvio riprende quelle rimaste in attesa. |
+| `ElaborazioneWebhook` | Elabora uno alla volta gli eventi salvati dai webhook; all'avvio riprende quelli non ancora elaborati. Gli errori restano sull'evento e si riprovano dalla pagina Integrazioni. |
 | `InvioCodaEmail` | Spedisce le email in coda (inviti, link, avvisi). |
 
 Nei test (`Testing`) non partono da soli: i test li chiamano quando servono. Sul server IIS il pool dell'applicazione deve

@@ -62,13 +62,22 @@ builder.Services.AddScoped<ServizioContratti>();
 builder.Services.AddScoped<ServizioMateriali>();
 builder.Services.AddScoped<ServizioSegnalazioni>();
 builder.Services.AddSingleton<CodaSegnalazioni>();
+builder.Services.AddScoped<ServizioCoupon>();
+builder.Services.AddScoped<SincronizzazioneIntegrazioni>();
+builder.Services.AddSingleton<BloccoSincronizzazione>();
+builder.Services.AddSingleton<CodaWebhook>();
 // Servizi in background. Nei test d'integrazione si lanciano a mano (il database lo prepara il test).
 if (!builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddHostedService<InvioSegnalazioni>();
     builder.Services.AddHostedService<RinnoviContratti>();
+    builder.Services.AddHostedService<ElaborazioneWebhook>();
 }
-else builder.Services.AddSingleton<InvioSegnalazioni>();
+else
+{
+    builder.Services.AddSingleton<InvioSegnalazioni>();
+    builder.Services.AddSingleton<ElaborazioneWebhook>();
+}
 
 // Upload fino a 25 MB (materiali) più il resto del form.
 builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = 27 * 1024 * 1024);

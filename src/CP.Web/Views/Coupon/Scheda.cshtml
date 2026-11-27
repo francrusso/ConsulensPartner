@@ -1,0 +1,394 @@
+@model SchedaCouponViewModel
+@using CP.Domain.Collaboratori
+@using CP.Domain.Coupons
+@{
+    var c = Model.Coupon;
+    var nuovo = c is null;
+    var f = Model.Form;
+    ViewData["Title"] = nuovo ? "Nuovo coupon" : $"Coupon {c!.Codice}";
+    var collegate = c?.Collegamenti.Select(x => x.Piattaforma).ToHashSet() ?? [];
+    var prodotti = Model.Prodotti.ToDictionary(p => p.Id);
+    var righe = f.ScontiProdotto;
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
+    @if (c is not null)
+    {
+        @if (c.Attivo) { <span class="badge bg-success">Attivo</span> } else { <span class="badge bg-secondary">Disattivato</span> }
+        @if (!c.GovernatoDalPortale) { <span class="badge bg-warning text-dark">Importato</span> }
+    }
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <form id="formCoupon" asp-action="@(nuovo ? "Nuovo" : "Modifica")" asp-route-id="@c?.Id" method="post" class="card radius-15 p-3 p-md-4" novalidate>
+            <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
+            @if (!Model.WooCommerce && !Model.Stripe && collegate.Count == 0)
+            {
+                <div class="alert alert-warning small">Né WooCommerce né Stripe sono configurati: il coupon non si può pubblicare. Le credenziali vanno nella configurazione del server (vedi la pagina Integrazioni).</div>
+            }
+            @if (c is not null && !c.GovernatoDalPortale)
+            {
+                <div class="alert alert-warning small">Coupon importato da WooCommerce o Stripe e non ancora assegnato. Salvandolo con un collaboratore principale diventa gestito dal portale: da quel momento la sincronizzazione non ne cambia più i valori e il portale lo aggiorna sulle piattaforme.</div>
+            }
+
+            <h2 class="h6 mb-3">Coupon e proprietario</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="Codice" class="form-label">Codice coupon</label>
+                    @if (nuovo)
+                    {
+                        <input id="Codice" name="Codice" value="@f.Codice" class="form-control text-uppercase" required maxlength="120" autocomplete="off" />
+                        <p class="small text-body-secondary mt-1 mb-0">Lettere, numeri, punto, trattino e underscore. Dopo la creazione non si cambia.</p>
+                    }
+                    else
+                    {
+                        <input id="Codice" value="@f.Codice" class="form-control" readonly />
+                        <input type="hidden" name="Codice" value="@f.Codice" />
+                    }
+                </div>
+                <div class="col-md-6">
+                    <label for="ProprietarioId" class="form-label">Collaboratore principale</label>
+                    <select id="ProprietarioId" name="ProprietarioId" class="form-select" required>
+                        <option value="">Scegli…</option>
+                        @foreach (var k in Model.Collaboratori.Where(k => k.Attivo || k.Id == f.ProprietarioId))
+                        {
+                            <option value="@k.Id" selected="@(f.ProprietarioId == k.Id)">@k.Nome · @k.Tipo.Nome()</option>
+                        }
+                    </select>
+                    <p class="small text-body-secondary mt-1 mb-0">A lui va la vendita fatta con il coupon e da lui parte la rete.</p>
+                </div>
+                <div class="col-md-4">
+                    <label for="Tipo" class="form-label">Tipo di coupon</label>
+                    <select id="Tipo" name="Tipo" class="form-select">
+                        @foreach (var t in Enum.GetValues<TipoCoupon>()) { <option value="@t" selected="@(f.Tipo == t)">@t.Nome()</option> }
+                    </select>
+                    <p class="small text-body-secondary mt-1 mb-0">I codici che iniziano con SEGNALAZIONE restano sempre di segnalazione.</p>
+                </div>
+                <div class="col-md-4 pt-md-4" data-solo-segnalazione>
+                    <div class="form-check mt-md-2">
+                        <input class="form-check-input" type="checkbox" id="PredefinitoPerLead" name="PredefinitoPerLead" value="true" checked="@f.PredefinitoPerLead" />
+                        <label class="form-check-label" for="PredefinitoPerLead">Predefinito per i lead del collaboratore</label>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <label for="UtilizziMassimi" class="form-label">Numero massimo di utilizzi</label>
+                    <input id="UtilizziMassimi" name="UtilizziMassimi" type="number" min="1" step="1" value="@f.UtilizziMassimi" class="form-control" placeholder="Nessun limite" />
+                </div>
+            </div>
+
+            <h2 class="h6 mt-4 mb-2">Piattaforme</h2>
+            <div class="d-flex flex-wrap gap-4">
+                @foreach (var p in Enum.GetValues<Piattaforma>())
+                {
+                    var configurata = p == Piattaforma.WooCommerce ? Model.WooCommerce : Model.Stripe;
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="piattaforma-@p" name="Piattaforme" value="@p" checked="@f.Piattaforme.Contains(p)"
+                               disabled="@(!configurata && !collegate.Contains(p))" data-piattaforma="@p" />
+                        <label class="form-check-label" for="piattaforma-@p">@p.Nome()@(configurata ? "" : " (non configurato)")</label>
+                    </div>
+                }
+            </div>
+            <p class="small text-body-secondary mt-2 mb-0">Togliendo una piattaforma già collegata, il coupon su quella piattaforma viene disattivato.</p>
+
+            <h2 class="h6 mt-4 mb-2">Collaboratori associati</h2>
+            <p class="small text-body-secondary mb-2">Il coupon compare nel portale degli associati. Il principale è sempre associato.</p>
+            <div class="row g-2 align-items-center mb-2">
+                <div class="col-md-6">
+                    <input type="search" id="cercaCollaboratore" class="form-control form-control-sm" placeholder="Cerca per nome o email" aria-label="Cerca collaboratore" />
+                </div>
+                <div class="col-md-6 d-flex flex-wrap gap-3">
+                    @foreach (var b in Enum.GetValues<BeneficiariCoupon>())
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="Beneficiari" id="beneficiari-@b" value="@b" checked="@(f.Beneficiari == b)" />
+                            <label class="form-check-label" for="beneficiari-@b">@(b == BeneficiariCoupon.TuttiGliAssociati ? "Retrocessioni a tutti gli associati" : "Solo agli associati scelti")</label>
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="table-responsive border rounded elenco-associati">
+                <table class="table table-sm mb-0 align-middle">
+                    <thead>
+                        <tr><th scope="col">Collaboratore</th><th scope="col" class="text-center">Associato</th><th scope="col" class="text-center" data-solo-scelti>Riceve retrocessione</th></tr>
+                    </thead>
+                    <tbody id="associati">
+                        @foreach (var k in Model.Collaboratori)
+                        {
+                            var associato = f.Associati.Contains(k.Id) || f.ProprietarioId == k.Id;
+                            <tr data-collaboratore="@k.Id" data-sospeso="@(k.Attivo ? "0" : "1")" data-cerca="@($"{k.Nome} {k.Email}".ToLowerInvariant())" hidden="@(!k.Attivo && !associato)">
+                                <td>@k.Nome <span class="small text-body-secondary">· @k.Email@(k.Attivo ? "" : " · sospeso")</span></td>
+                                <td class="text-center"><input class="form-check-input" type="checkbox" name="Associati" value="@k.Id" checked="@associato" aria-label="Associa @k.Nome" data-associato /></td>
+                                <td class="text-center" data-solo-scelti><input class="form-check-input" type="checkbox" name="BeneficiariScelti" value="@k.Id" checked="@f.BeneficiariScelti.Contains(k.Id)" aria-label="@k.Nome riceve la retrocessione" data-beneficiario /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="small text-body-secondary mt-2 mb-0">Principale: retrocessione del coupon (cliente diretto o lead). Gli altri beneficiari: retrocessione di rete del proprio contratto.</p>
+
+            <h2 class="h6 mt-4 mb-2">Sconto</h2>
+            <div class="d-flex flex-wrap gap-4 mb-3">
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="Modo" id="modo-unico" value="@ModoSconto.Unico" checked="@(f.Modo == ModoSconto.Unico)" />
+                    <label class="form-check-label" for="modo-unico">Sconto unico <span class="small text-body-secondary">· lo stesso valore su tutto il catalogo</span></label>
+                </div>
+                <div class="form-check">
+                    <input class="form-check-input" type="radio" name="Modo" id="modo-prodotto" value="@ModoSconto.PerProdotto" checked="@(f.Modo == ModoSconto.PerProdotto)" />
+                    <label class="form-check-label" for="modo-prodotto">Sconti per prodotto <span class="small text-body-secondary">· percentuali diverse, solo WooCommerce</span></label>
+                </div>
+            </div>
+
+            <div class="row g-3" data-solo-unico>
+                <div class="col-md-4">
+                    <label for="TipoSconto" class="form-label">Tipo di sconto</label>
+                    <select id="TipoSconto" name="TipoSconto" class="form-select">
+                        <option value="@TipoSconto.Percentuale" selected="@(f.TipoSconto == TipoSconto.Percentuale)">Percentuale</option>
+                        <option value="@TipoSconto.Fisso" selected="@(f.TipoSconto == TipoSconto.Fisso)">Importo fisso</option>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="Sconto" class="form-label">Sconto della prima annualità</label>
+                    <div class="input-group">
+                        <input id="Sconto" name="Sconto" type="number" min="0.01" step="0.01" value="@f.Sconto?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" />
+                        <span class="input-group-text" data-unita>%</span>
+                    </div>
+                </div>
+                <div class="col-md-4" data-solo-rinnovi>
+                    <label for="ScontoRinnovi" class="form-label">Sconto dal 13° mese</label>
+                    <div class="input-group">
+                        <input id="ScontoRinnovi" name="ScontoRinnovi" type="number" min="0.01" step="0.01" value="@f.ScontoRinnovi?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" />
+                        <span class="input-group-text" data-unita>%</span>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label for="ProdottiInclusi" class="form-label">Solo per i prodotti WooCommerce (id)</label>
+                    <input id="ProdottiInclusi" name="ProdottiInclusi" value="@f.ProdottiInclusi" class="form-control" placeholder="Vuoto per tutto il catalogo" />
+                </div>
+                <div class="col-md-6">
+                    <label for="ProdottiEsclusi" class="form-label">Esclusi (id WooCommerce)</label>
+                    <input id="ProdottiEsclusi" name="ProdottiEsclusi" value="@f.ProdottiEsclusi" class="form-control" placeholder="es. 120, 121" />
+                </div>
+                <div class="col-md-6" data-solo-stripe>
+                    <label for="ProdottiStripe" class="form-label">Solo per i prodotti Stripe (id)</label>
+                    <input id="ProdottiStripe" name="ProdottiStripe" value="@f.ProdottiStripe" class="form-control" placeholder="Vuoto per tutti i prodotti" />
+                </div>
+            </div>
+
+            <div data-solo-prodotto>
+                @if (Model.AvvisoCatalogo is { } avviso) { <div class="alert alert-info small">@avviso</div> }
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle tabella-righe">
+                        <thead><tr><th scope="col">Prodotto o variante</th><th scope="col">Prima annualità (%)</th><th scope="col" data-solo-rinnovi>Dal 13° mese (%)</th><th></th></tr></thead>
+                        <tbody id="righe">
+                            @for (var i = 0; i < righe.Count; i++)
+                            {
+                                var r = righe[i];
+                                <tr data-riga>
+                                    <td>
+                                        <input type="hidden" name="ScontiProdotto[@i].ProdottoId" value="@r.ProdottoId" />
+                                        @(prodotti.TryGetValue(r.ProdottoId, out var o) ? o.Etichetta : $"Prodotto #{r.ProdottoId}") <span class="small text-body-secondary">· ID @r.ProdottoId</span>
+                                    </td>
+                                    <td><input name="ScontiProdotto[@i].Sconto" type="number" min="0.01" max="100" step="0.01" value="@r.Sconto.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" aria-label="Sconto prima annualità" /></td>
+                                    <td data-solo-rinnovi><input name="ScontiProdotto[@i].ScontoRinnovi" type="number" min="0.01" max="100" step="0.01" value="@r.ScontoRinnovi?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control form-control-sm" aria-label="Sconto dal 13° mese" /></td>
+                                    <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-togli-riga title="Togli"><i class="ri-delete-bin-line" aria-hidden="true"></i></button></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p id="nessunaRiga" class="small text-body-secondary">Aggiungi i prodotti a cui applicare il coupon.</p>
+                <div class="row g-2 align-items-end">
+                    @if (Model.Prodotti.Count > 0)
+                    {
+                        <div class="col-md-8">
+                            <label for="prodottoDaAggiungere" class="form-label">Prodotto dal catalogo</label>
+                            <select id="prodottoDaAggiungere" class="form-select select-catalogo">
+                                <option value=""></option>
+                                @foreach (var g in Model.Prodotti.GroupBy(p => p.Categoria))
+                                {
+                                    <optgroup label="@g.Key">
+                                        @foreach (var p in g) { <option value="@p.Id">@p.Etichetta</option> }
+                                    </optgroup>
+                                }
+                            </select>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="col-md-4">
+                            <label for="prodottoManuale" class="form-label">ID prodotto o variante</label>
+                            <input id="prodottoManuale" type="number" min="1" step="1" class="form-control" />
+                        </div>
+                    }
+                    <div class="col-md-4"><button type="button" id="aggiungiProdotto" class="btn btn-outline-primary w-100"><i class="ri-add-line" aria-hidden="true"></i> Aggiungi</button></div>
+                </div>
+            </div>
+
+            <h2 class="h6 mt-4 mb-2">Validità e rinnovi</h2>
+            <p class="small text-body-secondary mb-2">Lo sconto della prima annualità vale su tutte le rate dei primi 12 mesi. Con «anche dal secondo anno» lo sconto dei rinnovi parte dal 13° mese.</p>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="Durata" class="form-label">Durata dello sconto</label>
+                    <select id="Durata" name="Durata" class="form-select">
+                        <option value="@DurataSconto.SoloPrimoAnno" selected="@(f.Durata == DurataSconto.SoloPrimoAnno)">Solo il primo anno, su tutte le rate</option>
+                        <option value="@DurataSconto.AncheRinnovi" selected="@(f.Durata == DurataSconto.AncheRinnovi)">Anche dal secondo anno in poi</option>
+                    </select>
+                </div>
+                <div class="col-md-6">
+                    <label for="ValidoFino" class="form-label">Scadenza del coupon (facoltativa)</label>
+                    <input id="ValidoFino" name="ValidoFino" type="date" value="@f.ValidoFino?.ToString("yyyy-MM-dd")" class="form-control" />
+                    <p class="small text-body-secondary mt-1 mb-0">Limita i nuovi utilizzi, non la durata dell'abbonamento.</p>
+                </div>
+            </div>
+            <div class="alert alert-info small mt-3 mb-0" data-solo-stripe>
+                <strong>Su Stripe</strong> il codice ha un solo valore di sconto. Con «solo il primo anno» Stripe lo applica al primo pagamento;
+                con «anche dal secondo anno» lo applica per 12 mesi e il valore dei rinnovi resta nei metadati (Stripe non lo cambia da solo dal 13° mese).
+                Ogni salvataggio sostituisce il codice promozionale su Stripe con uno nuovo dallo stesso testo.
+            </div>
+            <input type="hidden" name="Valuta" value="@f.Valuta" />
+
+            <div class="d-flex justify-content-end gap-2 mt-4">
+                <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+                <button type="submit" class="btn btn-primary">@(nuovo ? "Crea coupon" : c!.Attivo ? "Salva" : "Riattiva e salva")</button>
+            </div>
+        </form>
+    </div>
+
+    @if (c is not null)
+    {
+        <div class="col-xl-4 d-grid gap-3 align-content-start">
+            <section class="card radius-15 p-3 p-md-4">
+                <h2 class="h6 mb-2">Sulle piattaforme</h2>
+                @if (c.Collegamenti.Count == 0) { <p class="small text-body-secondary mb-0">Non pubblicato su nessuna piattaforma.</p> }
+                @foreach (var l in c.Collegamenti.OrderBy(x => x.Piattaforma))
+                {
+                    <div class="mb-3">
+                        <div class="d-flex align-items-center gap-2">
+                            <strong>@l.Piattaforma.Nome()</strong>
+                            @{
+                                var (classe, testo) = l.Stato switch
+                                {
+                                    StatoCollegamento.Sincronizzato => ("bg-success", "Aggiornato"),
+                                    StatoCollegamento.Errore => ("bg-danger", "Errore"),
+                                    _ => ("bg-light text-dark border", "In attesa"),
+                                };
+                            }
+                            <span class="badge @classe">@testo</span>
+                        </div>
+                        <div class="small text-body-secondary">
+                            @if (l.IdEsterno is { Length: > 0 } ide) { <span>ID @ide</span> }
+                            @if (l.IdCodicePromozionale is { } idp) { <span> · codice @idp</span> }
+                            <span> · @l.UtilizziEsterni utilizzi</span>
+                            @if (l.SincronizzatoIl is { } s) { <div>Ultimo aggiornamento @s.ToLocalTime().ToString("dd/MM/yyyy · HH:mm")</div> }
+                        </div>
+                        @if (l.Errore is { } e) { <div class="small text-danger mt-1">@e</div> }
+                    </div>
+                }
+            </section>
+
+            <section class="card radius-15 p-3 p-md-4">
+                <h2 class="h6 mb-2">Stato</h2>
+                <div class="d-flex flex-wrap gap-2">
+                    @if (c.Attivo)
+                    {
+                        <form asp-action="Disattiva" asp-route-id="@c.Id" method="post" onsubmit="return confirm('Disattivare il coupon? Su WooCommerce scade da ieri, su Stripe il codice viene disattivato.');">
+                            <button type="submit" class="btn btn-outline-secondary">Disattiva</button>
+                        </form>
+                    }
+                    <form asp-action="Elimina" asp-route-id="@c.Id" method="post" onsubmit="return confirm('Eliminare definitivamente il coupon @c.Codice? Viene rimosso da WooCommerce e disattivato su Stripe. Si può solo se non ha storico.');">
+                        <button type="submit" class="btn btn-outline-danger">Elimina</button>
+                    </form>
+                </div>
+            </section>
+        </div>
+    }
+</div>
+
+<template id="modelloRiga">
+    <tr data-riga>
+        <td><input type="hidden" name="ScontiProdotto[x].ProdottoId" /><span data-etichetta></span></td>
+        <td><input name="ScontiProdotto[x].Sconto" type="number" min="0.01" max="100" step="0.01" value="10" class="form-control form-control-sm" aria-label="Sconto prima annualità" /></td>
+        <td data-solo-rinnovi><input name="ScontiProdotto[x].ScontoRinnovi" type="number" min="0.01" max="100" step="0.01" value="10" class="form-control form-control-sm" aria-label="Sconto dal 13° mese" /></td>
+        <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-togli-riga title="Togli"><i class="ri-delete-bin-line" aria-hidden="true"></i></button></td>
+    </tr>
+</template>
+
+@section Scripts {
+    <script>
+        (() => {
+            const form = document.getElementById('formCoupon');
+            const valore = nome => form.querySelector(`[name="${nome}"]:checked`)?.value ?? form.querySelector(`[name="${nome}"]`)?.value;
+            const righe = document.getElementById('righe');
+            const proprietario = document.getElementById('ProprietarioId');
+
+            function aggiorna() {
+                const perProdotto = valore('Modo') === 'PerProdotto';
+                const rinnovi = document.getElementById('Durata').value === 'AncheRinnovi';
+                const stripe = document.querySelector('[data-piattaforma="Stripe"]')?.checked;
+                const scelti = valore('Beneficiari') === 'Scelti';
+                document.querySelectorAll('[data-solo-unico]').forEach(e => e.hidden = perProdotto);
+                document.querySelectorAll('[data-solo-prodotto]').forEach(e => e.hidden = !perProdotto);
+                document.querySelectorAll('[data-solo-rinnovi]').forEach(e => e.hidden = !rinnovi);
+                document.querySelectorAll('[data-solo-stripe]').forEach(e => e.hidden = !stripe);
+                document.querySelectorAll('[data-solo-scelti]').forEach(e => e.hidden = !scelti);
+                document.querySelectorAll('[data-solo-segnalazione]').forEach(e => e.hidden = document.getElementById('Tipo').value !== 'Segnalazione');
+                document.querySelectorAll('[data-unita]').forEach(e => e.textContent = document.getElementById('TipoSconto').value === 'Percentuale' ? '%' : '€');
+                document.getElementById('nessunaRiga').hidden = righe.children.length > 0;
+                // Il principale è sempre associato.
+                document.querySelectorAll('#associati tr').forEach(r => {
+                    const principale = r.dataset.collaboratore === proprietario.value;
+                    const casella = r.querySelector('[data-associato]');
+                    if (principale) { casella.checked = true; r.hidden = false; }
+                    casella.disabled = principale;
+                    const beneficiario = r.querySelector('[data-beneficiario]');
+                    beneficiario.disabled = !casella.checked;
+                    if (!casella.checked) beneficiario.checked = false;
+                });
+            }
+
+            function aggiungi(id, etichetta) {
+                if (!(id > 0)) return;
+                if (righe.querySelector(`input[name$=".ProdottoId"][value="${id}"]`)) { alert('Questo prodotto è già nell\'elenco.'); return; }
+                const riga = document.getElementById('modelloRiga').content.firstElementChild.cloneNode(true);
+                riga.querySelector('[name$=".ProdottoId"]').value = id;
+                riga.querySelector('[data-etichetta]').textContent = `${etichetta} · ID ${id}`;
+                righe.appendChild(riga);
+                aggiorna();
+            }
+
+            document.getElementById('aggiungiProdotto').addEventListener('click', () => {
+                const scelta = document.getElementById('prodottoDaAggiungere');
+                if (scelta) aggiungi(parseInt(scelta.value, 10), scelta.selectedOptions[0]?.textContent ?? '');
+                else { const id = parseInt(document.getElementById('prodottoManuale').value, 10); aggiungi(id, `Prodotto #${id}`); }
+            });
+            righe.addEventListener('click', e => {
+                const bottone = e.target.closest('[data-togli-riga]');
+                if (bottone) { bottone.closest('[data-riga]').remove(); aggiorna(); }
+            });
+            document.getElementById('cercaCollaboratore').addEventListener('input', e => {
+                const t = e.target.value.trim().toLowerCase();
+                document.querySelectorAll('#associati tr').forEach(r => {
+                    const associato = r.querySelector('[data-associato]').checked;
+                    r.hidden = t ? !r.dataset.cerca.includes(t) : false;
+                    if (!t && !associato && r.dataset.sospeso === '1') r.hidden = true;
+                });
+            });
+            // Come il vecchio portale: scegliendo il principale, se nessuno riceve retrocessioni le riceve lui.
+            proprietario.addEventListener('change', () => {
+                aggiorna();
+                const riga = document.querySelector(`#associati tr[data-collaboratore="${proprietario.value}"]`);
+                if (riga && !document.querySelector('#associati [data-beneficiario]:checked')) riga.querySelector('[data-beneficiario]').checked = true;
+            });
+            form.addEventListener('change', aggiorna);
+            form.addEventListener('submit', () => {
+                // Le caselle disattivate non si inviano: il principale lo aggiunge comunque il server.
+                document.querySelectorAll('#associati [data-associato]').forEach(c => c.disabled = false);
+                Array.from(righe.children).forEach((riga, n) => riga.querySelectorAll('[name^="ScontiProdotto["]').forEach(campo =>
+                    campo.name = campo.name.replace(/^ScontiProdotto\[[^\]]+\]/, `ScontiProdotto[${n}]`)));
+            });
+            if (window.$ && $.fn.select2) $('.select-catalogo').select2({ width: '100%', placeholder: 'Cerca un prodotto o una variante' });
+            aggiorna();
+        })();
+    </script>
+}

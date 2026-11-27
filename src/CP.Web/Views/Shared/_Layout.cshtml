@@ -15,6 +15,7 @@
         "contratti" when Utente.Ha(PermessoStaff.Contratti) => (Url.Action("Nuovo", "Contratti"), "Nuovo contratto", "ri-file-add-line"),
         "regoleeconomiche" when Utente.Ha(PermessoStaff.Contratti) => (Url.Action("Nuova", "RegoleEconomiche"), "Nuova regola", "ri-add-line"),
         "materiali" when Utente.Ha(PermessoStaff.Materiali) => (Url.Action("Nuovo", "Materiali"), "Nuovo materiale", "ri-upload-2-line"),
+        "coupon" when Utente.Ha(PermessoStaff.Coupon) => (Url.Action("Nuovo", "Coupon"), "Nuovo coupon", "ri-coupon-3-line"),
         _ => (null, "", ""),
     };
 }
@@ -91,6 +92,15 @@
                                 </a>
                             </li>
                         }
+                        @if (Utente.Ha(PermessoStaff.Coupon))
+                        {
+                            <li>
+                                <a asp-controller="Coupon" asp-action="Index">
+                                    <div class="parent-icon icon-color-1"><i class="ri-coupon-3-line ri-xs"></i></div>
+                                    <div class="menu-title">Coupon</div>
+                                </a>
+                            </li>
+                        }
                         @if (Utente.Ha(PermessoStaff.Contratti))
                         {
                             <li>
@@ -110,6 +120,15 @@
                                 <a asp-controller="Materiali" asp-action="Index">
                                     <div class="parent-icon icon-color-1"><i class="ri-folder-3-line ri-xs"></i></div>
                                     <div class="menu-title">Materiali</div>
+                                </a>
+                            </li>
+                        }
+                        @if (Utente.Ha(PermessoStaff.Integrazioni))
+                        {
+                            <li>
+                                <a asp-controller="Integrazioni" asp-action="Index">
+                                    <div class="parent-icon icon-color-1"><i class="ri-plug-line ri-xs"></i></div>
+                                    <div class="menu-title">Integrazioni</div>
                                 </a>
                             </li>
                         }

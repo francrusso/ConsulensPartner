@@ -138,7 +138,9 @@ internal sealed class SegnalazioneConfiguration : IEntityTypeConfiguration<Segna
         b.Property(x => x.Servizio).HasMaxLength(180).IsRequired();
         b.Property(x => x.ErroreInvio).HasMaxLength(500);
         b.HasOne<Collaboratore>().WithMany().HasForeignKey(x => x.CollaboratoreId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne<CP.Domain.Coupons.Coupon>().WithMany().HasForeignKey(x => x.CouponId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => x.CollaboratoreId);
+        b.HasIndex(x => x.CouponId);
         b.HasIndex(x => x.Stato);
         b.HasIndex(x => x.CreatoIl);
     }

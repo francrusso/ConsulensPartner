@@ -60,6 +60,7 @@ public sealed class SegnalazioniController(AppDbContext db, ServizioSegnalazioni
     {
         if (await db.Segnalazioni.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id) is not { } s) return NotFound();
         ViewBag.Collaboratore = await db.Collaboratori.AsNoTracking().Where(c => c.Id == s.CollaboratoreId).Select(c => c.Nome).FirstOrDefaultAsync();
+        ViewBag.Coupon = s.CouponId is { } couponId ? await db.Coupon.AsNoTracking().Where(c => c.Id == couponId).Select(c => c.Codice).FirstOrDefaultAsync() : null;
         return View(s);
     }
 

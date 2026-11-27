@@ -1,0 +1,102 @@
+@model CouponViewModel
+@using CP.Domain.Coupons
+@{
+    ViewData["Title"] = "Coupon";
+    string Sconto(Coupon c) => c.Modo == ModoSconto.PerProdotto
+        ? $"Per prodotto ({c.ScontiProdotto.Count})"
+        : c.TipoSconto == TipoSconto.Percentuale ? $"{c.Sconto:0.##}%" : $"{c.Sconto:0.00} {c.Valuta}";
+    string? Pagina(int p) => Url.Action("Index", new { q = Model.Ricerca, tipo = Model.Tipo, attivi = Model.Attivi, senzaProprietario = Model.SenzaProprietario, pagina = p });
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Coupon</h1>
+    <form asp-controller="Coupon" asp-action="Sincronizza" method="post">
+        <button type="submit" class="btn btn-outline-primary btn-sm"><i class="ri-refresh-line" aria-hidden="true"></i> Importa da WooCommerce e Stripe</button>
+    </form>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca per codice o collaboratore" aria-label="Cerca coupon" value="@Model.Ricerca" />
+                </div>
+            </div>
+            <div>
+                <label for="attivi" class="visually-hidden">Stato</label>
+                <select id="attivi" name="attivi" class="form-select" aria-label="Filtra per stato">
+                    <option value="">Tutti gli stati</option>
+                    <option value="true" selected="@(Model.Attivi == true)">Attivi</option>
+                    <option value="false" selected="@(Model.Attivi == false)">Disattivati</option>
+                </select>
+            </div>
+            <div class="form-check align-self-center">
+                <input class="form-check-input" type="checkbox" id="senzaProprietario" name="senzaProprietario" value="true" checked="@Model.SenzaProprietario" />
+                <label class="form-check-label" for="senzaProprietario">Senza collaboratore</label>
+            </div>
+            @if (Model.Tipo is not null) { <input type="hidden" name="tipo" value="@Model.Tipo" /> }
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <nav class="invoice-filter-categories filtro-stati mb-3" aria-label="Tipo di coupon">
+        <a class="badge-filtro-categoria @(Model.Tipo is null ? "active" : "")" asp-action="Index" asp-route-q="@Model.Ricerca" asp-route-attivi="@Model.Attivi" asp-route-senzaProprietario="@Model.SenzaProprietario">Tutti <span>(@Model.Conteggi.Values.Sum())</span></a>
+        @foreach (var t in Enum.GetValues<TipoCoupon>())
+        {
+            <a class="badge-filtro-categoria @(Model.Tipo == t ? "active" : "")" asp-action="Index" asp-route-tipo="@t" asp-route-q="@Model.Ricerca" asp-route-attivi="@Model.Attivi" asp-route-senzaProprietario="@Model.SenzaProprietario">@t.Nome() <span>(@Model.Conteggi.GetValueOrDefault(t))</span></a>
+        }
+    </nav>
+
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Codice</th>
+                    <th scope="col">Collaboratore</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Sconto</th>
+                    <th scope="col">Piattaforme</th>
+                    <th scope="col">Utilizzi</th>
+                    <th scope="col">Stato</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Righe.Count == 0)
+                {
+                    <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-coupon-3-line"></i></span><div>Nessun coupon</div></td></tr>
+                }
+                @foreach (var r in Model.Righe)
+                {
+                    var c = r.Coupon;
+                    <tr>
+                        <td data-label="Codice">
+                            <a asp-action="Modifica" asp-route-id="@c.Id" class="fw-semibold">@c.Codice</a>
+                            @if (c.PredefinitoPerLead) { <span class="badge bg-info text-dark ms-1" title="Usato per i lead del collaboratore">Predefinito lead</span> }
+                            @if (!c.GovernatoDalPortale) { <div class="small text-body-secondary">Importato, non ancora gestito dal portale</div> }
+                        </td>
+                        <td data-label="Collaboratore">@(r.Proprietario ?? "—")</td>
+                        <td data-label="Tipo">@c.Tipo.Nome()</td>
+                        <td data-label="Sconto">@Sconto(c)<div class="small text-body-secondary">@c.Durata.Nome()</div></td>
+                        <td data-label="Piattaforme">
+                            @if (c.Collegamenti.Count == 0) { <span class="text-body-secondary">—</span> }
+                            @foreach (var l in c.Collegamenti.OrderBy(x => x.Piattaforma))
+                            {
+                                var classe = l.Stato switch { StatoCollegamento.Sincronizzato => "bg-success", StatoCollegamento.Errore => "bg-danger", _ => "bg-light text-dark border" };
+                                <span class="badge @classe me-1" title="@(l.Errore ?? (l.SincronizzatoIl is { } s ? "Aggiornato il " + s.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "In attesa"))">@l.Piattaforma.Nome()@(l.Stato == StatoCollegamento.Errore ? " · errore" : "")</span>
+                            }
+                        </td>
+                        <td data-label="Utilizzi">@c.UtilizziEsterni@(c.UtilizziMassimi is { } m ? $" / {m}" : "")@(r.Lead > 0 ? $" · {r.Lead} lead" : "")</td>
+                        <td data-label="Stato">
+                            @if (!c.Attivo) { <span class="badge bg-secondary">Disattivato</span> }
+                            else if (c.ValidoFino is { } f && f < DateTime.UtcNow) { <span class="badge bg-warning text-dark">Scaduto</span> }
+                            else { <span class="badge bg-success">Attivo</span> }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+</section>

@@ -3,6 +3,8 @@ using System.Text.Json;
 using CP.Domain.Catalogo;
 using CP.Domain.Common;
 using CP.Domain.RegoleEconomiche;
+using CP.Infrastructure.Analisi;
+using CP.Infrastructure.Archivio;
 using CP.Infrastructure.Persistence;
 using CP.Infrastructure.WooCommerce;
 using CP.Web.Infrastruttura;
@@ -84,11 +86,22 @@ public sealed class RegolaViewModel
     public int Contratti { get; init; }
     /// <summary>Dove tornare dopo il salvataggio (es. il contratto da cui si è partiti).</summary>
     public string? Ritorno { get; init; }
+    /// <summary>La regola è una proposta dell'analisi di un PDF: righe lette, evidenze e avvisi.</summary>
+    public EsitoAnalisi? Analisi { get; set; }
+    public bool AnalisiDisponibile { get; init; }
+}
+
+/// <summary>Limiti dell'analisi dei PDF.</summary>
+public static class AnalisiContratti
+{
+    public const int MassimoPdf = 20 * 1024 * 1024;
+    public const int MassimoRichiesta = MassimoPdf + 1024 * 1024;
 }
 
 /// <summary>Regole economiche dei contratti: fisse, a percentuale o per prodotto, con gli importi per prima vendita, rinnovi e rete.</summary>
 [Authorize(Policy = Policy.Contratti)]
-public sealed class RegoleEconomicheController(AppDbContext db, ServizioRegole servizio, ICatalogoProdotti catalogo) : AppController
+public sealed class RegoleEconomicheController(AppDbContext db, ServizioRegole servizio, ICatalogoProdotti catalogo, IAnalisiContratti analisi,
+    IArchivioDocumenti archivio, RegistroAttivita registro) : AppController
 {
     public async Task<IActionResult> Index(bool tutte = false)
     {
@@ -151,6 +164,61 @@ public sealed class RegoleEconomicheController(AppDbContext db, ServizioRegole s
         return RedirectToAction(nameof(Index));
     }
 
+    /// <summary>
+    /// Propone una regola per prodotto leggendo le tabelle economiche di un contratto: un PDF caricato qui oppure quello firmato
+    /// di un contratto esistente. Non salva nulla: la regola si controlla e si crea come le altre.
+    /// </summary>
+    [HttpPost, ValidateAntiForgeryToken, RequestSizeLimit(AnalisiContratti.MassimoRichiesta)]
+    public async Task<IActionResult> Analizza(IFormFile? pdf, Guid? contrattoId, string? ritorno)
+    {
+        ritorno = Url.IsLocalUrl(ritorno) ? ritorno : null;
+        byte[] contenuto;
+        string nomeFile;
+        string? numero = null;
+        if (pdf is { Length: > 0 })
+        {
+            if (pdf.Length > AnalisiContratti.MassimoPdf) { Errore("Il PDF non può superare 20 MB."); return RedirectToAction(nameof(Nuova), new { ritorno }); }
+            using var memoria = new MemoryStream();
+            await pdf.CopyToAsync(memoria, HttpContext.RequestAborted);
+            contenuto = memoria.ToArray();
+            nomeFile = Path.GetFileName(pdf.FileName) is { Length: > 0 } n ? n : "contratto.pdf";
+        }
+        else if (contrattoId is { } id && await db.Contratti.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id) is { FileFirmato: { } chiave } contratto
+                 && await archivio.ApriAsync(chiave, HttpContext.RequestAborted) is { } file)
+        {
+            await using (file)
+            {
+                using var memoria = new MemoryStream();
+                await file.CopyToAsync(memoria, HttpContext.RequestAborted);
+                contenuto = memoria.ToArray();
+            }
+            numero = contratto.Numero;
+            nomeFile = $"{contratto.Numero}.pdf";
+        }
+        else
+        {
+            Errore(contrattoId is null ? "Seleziona un PDF da analizzare." : "Il contratto non contiene un PDF analizzabile.");
+            return Url.IsLocalUrl(ritorno) ? LocalRedirect(ritorno!) : RedirectToAction(nameof(Nuova));
+        }
+
+        AnalisiContratto letta;
+        try { letta = await analisi.AnalizzaAsync(contenuto, nomeFile, HttpContext.RequestAborted); }
+        catch (ErroreAnalisi ex)
+        {
+            Errore(ex.Message);
+            return Url.IsLocalUrl(ritorno) ? LocalRedirect(ritorno!) : RedirectToAction(nameof(Nuova));
+        }
+        var form = new RegolaForm { Nome = numero is null ? "Regola dal contratto" : $"Regola {numero}", Tipo = TipoCalcolo.PerProdotto, ValeAncheRinnovi = letta.ValeAncheRinnovi };
+        var vm = await Scheda(null, form, ritorno);
+        var esito = EspansioneAnalisi.Espandi(letta, vm.Catalogo);
+        if (vm.AvvisoCatalogo is { } avviso) esito = esito with { Avvisi = [.. esito.Avvisi, avviso] };
+        form.Righe = esito.Righe.Select(r => r.Riga).ToList();
+        vm.Analisi = esito;
+        await registro.RegistraAsync("contratto.analisi_anteprima", "contratto", contrattoId?.ToString(),
+            dopo: new { vociLette = esito.VociLette, righe = esito.Righe.Count, avvisi = esito.Avvisi.Count });
+        return View("Scheda", vm);
+    }
+
     private async Task<RegolaViewModel> Scheda(Guid? id, RegolaForm form, string? ritorno)
     {
         IReadOnlyList<VoceCatalogo> voci = [];
@@ -164,6 +232,7 @@ public sealed class RegoleEconomicheController(AppDbContext db, ServizioRegole s
         return new RegolaViewModel
         {
             Id = id, Form = form, Catalogo = voci, AvvisoCatalogo = avviso, Ritorno = Url.IsLocalUrl(ritorno) ? ritorno : null,
+            AnalisiDisponibile = analisi.Configurata,
             Contratti = id is { } r ? await db.Contratti.CountAsync(c => c.RegolaEconomicaId == r) : 0,
         };
     }

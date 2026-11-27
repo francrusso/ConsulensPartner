@@ -1,5 +1,6 @@
 @model SchedaContrattoViewModel
 @using CP.Domain.Contratti
+@inject CP.Infrastructure.Analisi.IAnalisiContratti Analisi
 @{
     var nuovo = Model.Id is null;
     var f = Model.Form;
@@ -118,6 +119,18 @@
     @if (!nuovo)
     {
         <div class="col-xl-4 d-grid gap-3 align-content-start">
+            @if (Model.HaPdf && Analisi.Configurata)
+            {
+                <section class="card radius-15 p-3 p-md-4">
+                    <h2 class="h6 mb-2">Regola dal PDF firmato</h2>
+                    <p class="small text-body-secondary mb-2">Legge le tabelle economiche del PDF con l'intelligenza artificiale e propone una regola per prodotto da controllare prima di crearla.</p>
+                    <form asp-controller="RegoleEconomiche" asp-action="Analizza" method="post">
+                        <input type="hidden" name="contrattoId" value="@Model.Id" />
+                        <input type="hidden" name="ritorno" value="@ritorno" />
+                        <button type="submit" class="btn btn-outline-primary"><i class="ri-sparkling-line" aria-hidden="true"></i> Analizza il PDF</button>
+                    </form>
+                </section>
+            }
             <section class="card radius-15 p-3 p-md-4">
                 <h2 class="h6 mb-2">Storico dei rinnovi</h2>
                 @if (Model.Storico.Count == 0) { <p class="small text-body-secondary mb-0">Nessun rinnovo.</p> }

@@ -32,6 +32,21 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     /// <summary>ActiveCampaign finto: registra i contatti, o fallisce con <see cref="ActiveCampaignFinto.Errore"/>.</summary>
     public ActiveCampaignFinto ActiveCampaign { get; } = new();
 
+    /// <summary>WooCommerce finto: coupon e clienti in memoria, scritture registrate.</summary>
+    public WooFinto Woo { get; } = new();
+
+    /// <summary>Stripe finto: codici promozionali creati, sostituiti e disattivati.</summary>
+    public StripeFinto Stripe { get; } = new();
+
+    /// <summary>Catalogo di WooCommerce: vuoto e non disponibile finché un test non lo riempie.</summary>
+    public CatalogoFinto Catalogo { get; } = new();
+
+    /// <summary>Analisi dei contratti finta: restituisce <see cref="AnalisiFinta.Risultato"/>.</summary>
+    public AnalisiFinta Analisi { get; } = new();
+
+    public const string SegretoWoo = "segreto-webhook-woo";
+    public const string SegretoStripe = "whsec_segreto_di_test";
+
     /// <summary>Archivio dei documenti in una cartella temporanea, eliminata alla fine del test.</summary>
     public string CartellaArchivio { get; } = Path.Combine(Path.GetTempPath(), "cp-test-" + Guid.NewGuid().ToString("N"));
 
@@ -43,6 +58,8 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.ConfigureLogging(l => l.AddProvider(new RaccoltaErrori(ErroriServer)));
         builder.UseSetting("ConnectionStrings:Default", "Server=non-usato");
         builder.UseSetting("Archivio:Percorso", CartellaArchivio);
+        builder.UseSetting("WooCommerce:SegretoWebhook", SegretoWoo);
+        builder.UseSetting("Stripe:SegretoWebhook", SegretoStripe);
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
@@ -54,7 +71,13 @@ public sealed class AppFactory : WebApplicationFactory<Program>
             services.RemoveAll<CP.Infrastructure.ActiveCampaign.IActiveCampaign>();
             services.AddSingleton<CP.Infrastructure.ActiveCampaign.IActiveCampaign>(ActiveCampaign);
             services.RemoveAll<CP.Infrastructure.WooCommerce.ICatalogoProdotti>();
-            services.AddSingleton<CP.Infrastructure.WooCommerce.ICatalogoProdotti, CatalogoFinto>();
+            services.AddSingleton<CP.Infrastructure.WooCommerce.ICatalogoProdotti>(Catalogo);
+            services.RemoveAll<CP.Infrastructure.WooCommerce.IClienteWooCommerce>();
+            services.AddSingleton<CP.Infrastructure.WooCommerce.IClienteWooCommerce>(Woo);
+            services.RemoveAll<CP.Infrastructure.Pagamenti.IClienteStripe>();
+            services.AddSingleton<CP.Infrastructure.Pagamenti.IClienteStripe>(Stripe);
+            services.RemoveAll<CP.Infrastructure.Analisi.IAnalisiContratti>();
+            services.AddSingleton<CP.Infrastructure.Analisi.IAnalisiContratti>(Analisi);
         });
     }
 
@@ -233,10 +256,102 @@ public sealed class ActiveCampaignFinto : CP.Infrastructure.ActiveCampaign.IActi
     }
 }
 
-/// <summary>WooCommerce non configurato: le righe delle regole si aggiungono a mano.</summary>
-internal sealed class CatalogoFinto : CP.Infrastructure.WooCommerce.ICatalogoProdotti
+/// <summary>Catalogo finto: senza voci non è disponibile (le righe delle regole si aggiungono a mano).</summary>
+public sealed class CatalogoFinto : CP.Infrastructure.WooCommerce.ICatalogoProdotti
 {
-    public bool Disponibile => false;
+    public List<CP.Domain.Catalogo.VoceCatalogo> Voci { get; } = [];
+    public bool Disponibile => Voci.Count > 0;
     public Task<IReadOnlyList<CP.Domain.Catalogo.VoceCatalogo>> VociAsync(CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<CP.Domain.Catalogo.VoceCatalogo>>([]);
+        Task.FromResult<IReadOnlyList<CP.Domain.Catalogo.VoceCatalogo>>(Voci.ToList());
+}
+
+/// <summary>WooCommerce in memoria: <see cref="Coupon"/> per gli elenchi, <see cref="Risorse"/> per le letture, scritture registrate.</summary>
+public sealed class WooFinto : CP.Infrastructure.WooCommerce.IClienteWooCommerce
+{
+    private int _prossimoId = 500;
+    public bool Configurato { get; set; } = true;
+    /// <summary>Con un valore, ogni scrittura fallisce con questo messaggio.</summary>
+    public string? Errore { get; set; }
+    public List<System.Text.Json.JsonElement> Coupon { get; } = [];
+    public Dictionary<string, System.Text.Json.JsonElement> Risorse { get; } = [];
+    public System.Collections.Concurrent.ConcurrentQueue<(string Metodo, string Percorso, string Corpo)> Scritture { get; } = new();
+    public System.Collections.Concurrent.ConcurrentQueue<string> Eliminati { get; } = new();
+
+    public Task<System.Text.Json.JsonElement> LeggiAsync(string percorso, CancellationToken ct = default) =>
+        Risorse.TryGetValue(percorso, out var r) ? Task.FromResult(r)
+            : throw new CP.Infrastructure.WooCommerce.ErroreWooCommerce($"WooCommerce 404: {percorso}", System.Net.HttpStatusCode.NotFound);
+
+    public Task<List<System.Text.Json.JsonElement>> TuttiAsync(string percorso, CancellationToken ct = default) =>
+        Task.FromResult(percorso.StartsWith("coupons", StringComparison.Ordinal) ? Coupon.ToList() : []);
+
+    public Task<int> ContaAsync(string percorso, CancellationToken ct = default) => Task.FromResult(Coupon.Count);
+
+    public Task<System.Text.Json.JsonElement> ScriviAsync(HttpMethod metodo, string percorso, object corpo, CancellationToken ct = default)
+    {
+        if (Errore is not null) throw new CP.Infrastructure.WooCommerce.ErroreWooCommerce(Errore);
+        var json = System.Text.Json.JsonSerializer.Serialize(corpo, System.Text.Json.JsonSerializerOptions.Web);
+        Scritture.Enqueue((metodo.Method, percorso, json));
+        var id = percorso.StartsWith("coupons/", StringComparison.Ordinal) ? percorso["coupons/".Length..] : (++_prossimoId).ToString();
+        return Task.FromResult(System.Text.Json.JsonDocument.Parse($"{{\"id\":{id},\"usage_count\":0}}").RootElement.Clone());
+    }
+
+    public Task EliminaAsync(string percorso, CancellationToken ct = default)
+    {
+        if (Errore is not null) throw new CP.Infrastructure.WooCommerce.ErroreWooCommerce(Errore);
+        Eliminati.Enqueue(percorso);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>Stripe in memoria: registra creazioni, sostituzioni e disattivazioni dei codici promozionali.</summary>
+public sealed class StripeFinto : CP.Infrastructure.Pagamenti.IClienteStripe
+{
+    private int _n;
+    public bool Configurato { get; set; } = true;
+    public string? Errore { get; set; }
+    public List<global::Stripe.PromotionCode> Codici { get; } = [];
+    public System.Collections.Concurrent.ConcurrentQueue<CP.Infrastructure.Pagamenti.PromozioneStripe> Create { get; } = new();
+    public System.Collections.Concurrent.ConcurrentQueue<string> Sostituiti { get; } = new();
+    public System.Collections.Concurrent.ConcurrentQueue<string> Disattivati { get; } = new();
+
+    public Task<IReadOnlyList<global::Stripe.PromotionCode>> CodiciPromozionaliAttiviAsync(CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<global::Stripe.PromotionCode>>(Codici.ToList());
+
+    public Task<CP.Infrastructure.Pagamenti.EsitoPromozione> CreaPromozioneAsync(CP.Infrastructure.Pagamenti.PromozioneStripe p, CancellationToken ct = default)
+    {
+        if (Errore is not null) throw new CP.Infrastructure.Pagamenti.ErroreStripe(Errore);
+        Create.Enqueue(p);
+        var n = Interlocked.Increment(ref _n);
+        return Task.FromResult(new CP.Infrastructure.Pagamenti.EsitoPromozione($"coupon_{n}", $"promo_{n}",
+            new global::Stripe.PromotionCode { Id = $"promo_{n}", Code = p.Codice, Active = true }));
+    }
+
+    public Task<CP.Infrastructure.Pagamenti.EsitoPromozione> SostituisciPromozioneAsync(string idCodiceVecchio, CP.Infrastructure.Pagamenti.PromozioneStripe p, CancellationToken ct = default)
+    {
+        Sostituiti.Enqueue(idCodiceVecchio);
+        return CreaPromozioneAsync(p, ct);
+    }
+
+    public Task DisattivaPromozioneAsync(string idCodicePromozionale, CancellationToken ct = default)
+    {
+        if (Errore is not null) throw new CP.Infrastructure.Pagamenti.ErroreStripe(Errore);
+        Disattivati.Enqueue(idCodicePromozionale);
+        return Task.CompletedTask;
+    }
+
+    public Task<string> RiepilogoAsync(CancellationToken ct = default) => Task.FromResult("codici promozionali attivi presenti; valute del saldo: EUR");
+}
+
+/// <summary>Analisi dei contratti finta: restituisce <see cref="Risultato"/> e ricorda il file ricevuto.</summary>
+public sealed class AnalisiFinta : CP.Infrastructure.Analisi.IAnalisiContratti
+{
+    public bool Configurata { get; set; } = true;
+    public CP.Infrastructure.Analisi.AnalisiContratto Risultato { get; set; } = new(false, [], []);
+    public string? UltimoFile { get; private set; }
+
+    public Task<CP.Infrastructure.Analisi.AnalisiContratto> AnalizzaAsync(byte[] pdf, string nomeFile, CancellationToken ct = default)
+    {
+        UltimoFile = nomeFile;
+        return Task.FromResult(Risultato);
+    }
 }

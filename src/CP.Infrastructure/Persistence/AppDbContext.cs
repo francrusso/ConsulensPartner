@@ -1,5 +1,7 @@
 using CP.Domain.Collaboratori;
 using CP.Domain.Contratti;
+using CP.Domain.Coupons;
+using CP.Domain.Integrazioni;
 using CP.Domain.Lead;
 using CP.Domain.Materiali;
 using CP.Domain.Registro;
@@ -23,6 +25,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Contratto> Contratti => Set<Contratto>();
     public DbSet<Materiale> Materiali => Set<Materiale>();
     public DbSet<Segnalazione> Segnalazioni => Set<Segnalazione>();
+    public DbSet<Coupon> Coupon => Set<Coupon>();
+    public DbSet<EventoWebhook> EventiWebhook => Set<EventoWebhook>();
     /// <summary>
     /// Chiavi che firmano cookie di accesso e link di invito: nel database restano valide anche quando il server riavvia
     /// l'app (altrimenti a ogni riavvio tutti escono e i link già inviati non valgono più).

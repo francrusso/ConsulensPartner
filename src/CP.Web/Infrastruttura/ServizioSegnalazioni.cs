@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using CP.Domain.Collaboratori;
 using CP.Domain.Common;
+using CP.Domain.Coupons;
 using CP.Domain.Lead;
 using CP.Infrastructure.ActiveCampaign;
 using CP.Infrastructure.Persistence;
@@ -18,14 +19,14 @@ public sealed class ServizioSegnalazioni(AppDbContext db, CodaSegnalazioni coda,
 
     /// <summary>
     /// Segnalazione di un collaboratore (dal portale partner, fase 6). Serve la sezione Lead abilitata e la conferma di
-    /// essere autorizzato a condividere i dati del contatto. Il coupon di segnalazione si collega con la fase 3.
+    /// essere autorizzato a condividere i dati del contatto. Si collega il coupon di segnalazione del collaboratore (A7).
     /// </summary>
     public async Task<Segnalazione> CreaAsync(Collaboratore collaboratore, DatiSegnalazione dati, bool consenso)
     {
         if (!collaboratore.Attivo || !collaboratore.Vede(SezionePortale.Lead))
             throw new DomainException("La presentazione dei lead non è abilitata per questo profilo.");
         if (!consenso) throw new DomainException("Conferma di essere autorizzato a condividere i dati del contatto.");
-        var s = new Segnalazione(collaboratore.Id, null, dati, Adesso);
+        var s = new Segnalazione(collaboratore.Id, await CouponPerLeadAsync(collaboratore.Id), dati, Adesso);
         s.InvioInAttesa(Adesso);
         db.Segnalazioni.Add(s);
         registro.Aggiungi("segnalazione.inviata", "segnalazione", s.Id.ToString(),
@@ -33,6 +34,19 @@ public sealed class ServizioSegnalazioni(AppDbContext db, CodaSegnalazioni coda,
         await db.SaveChangesAsync();
         coda.Accoda(s.Id);
         return s;
+    }
+
+    /// <summary>
+    /// Il coupon di segnalazione attivo e non scaduto di cui il collaboratore è principale: quello predefinito per i lead,
+    /// altrimenti il più vecchio. Null se non ne ha.
+    /// </summary>
+    public async Task<Guid?> CouponPerLeadAsync(Guid collaboratoreId)
+    {
+        var adesso = Adesso;
+        return await db.Coupon.AsNoTracking()
+            .Where(c => c.ProprietarioId == collaboratoreId && c.Attivo && c.Tipo == TipoCoupon.Segnalazione && (c.ValidoFino == null || c.ValidoFino > adesso))
+            .OrderByDescending(c => c.PredefinitoPerLead).ThenBy(c => c.CreatoIl)
+            .Select(c => (Guid?)c.Id).FirstOrDefaultAsync();
     }
 
     public async Task AggiornaAsync(Segnalazione s, StatoLead stato, string? noteInterne)

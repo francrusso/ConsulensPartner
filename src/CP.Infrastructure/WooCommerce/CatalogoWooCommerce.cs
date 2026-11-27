@@ -1,13 +1,9 @@
 using System.Globalization;
-using System.Net.Http.Headers;
-using System.Net.Http.Json;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CP.Domain.Catalogo;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace CP.Infrastructure.WooCommerce;
 
@@ -20,6 +16,8 @@ public sealed class OpzioniWooCommerce
     public string? Url { get; set; }
     public string? ChiaveConsumatore { get; set; }
     public string? SegretoConsumatore { get; set; }
+    /// <summary>Segreto con cui WooCommerce firma i webhook (lo stesso inserito in WooCommerce → Impostazioni → Avanzate → Webhook).</summary>
+    public string? SegretoWebhook { get; set; }
 
     public bool Configurato => Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
                                && !string.IsNullOrWhiteSpace(ChiaveConsumatore) && !string.IsNullOrWhiteSpace(SegretoConsumatore);
@@ -40,14 +38,11 @@ public sealed class ErroreCatalogo(string messaggio, Exception? causa = null) : 
 /// varianti sono una voce; le varianti con l'attributo "Fatturazione" si raggruppano in una voce a fatturazione automatica
 /// (con i mesi di ogni variante); le altre varianti sono voci singole. Il risultato resta in memoria 30 minuti.
 /// </summary>
-internal sealed class CatalogoWooCommerce(HttpClient http, IOptions<OpzioniWooCommerce> opzioni, IMemoryCache cache,
-    ILogger<CatalogoWooCommerce> logger) : ICatalogoProdotti
+internal sealed class CatalogoWooCommerce(IClienteWooCommerce woo, IMemoryCache cache, ILogger<CatalogoWooCommerce> logger) : ICatalogoProdotti
 {
     private const string ChiaveCache = "catalogo-woocommerce";
     private static readonly SemaphoreSlim Lettura = new(1, 1);
-    private readonly OpzioniWooCommerce _o = opzioni.Value;
-
-    public bool Disponibile => _o.Configurato;
+    public bool Disponibile => woo.Configurato;
 
     public async Task<IReadOnlyList<VoceCatalogo>> VociAsync(CancellationToken ct = default)
     {
@@ -61,7 +56,7 @@ internal sealed class CatalogoWooCommerce(HttpClient http, IOptions<OpzioniWooCo
             cache.Set(ChiaveCache, voci, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30), Size = 1 });
             return voci;
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        catch (Exception ex) when (ex is ErroreWooCommerce or JsonException)
         {
             logger.LogWarning(ex, "Catalogo WooCommerce non disponibile");
             throw new ErroreCatalogo("Il catalogo di WooCommerce non risponde: riprova tra poco o inserisci il prodotto a mano.", ex);
@@ -148,22 +143,8 @@ internal sealed class CatalogoWooCommerce(HttpClient http, IOptions<OpzioniWooCo
         return 12;
     }
 
-    private async Task<List<T>> TuttiAsync<T>(string percorso, CancellationToken ct)
-    {
-        var tutti = new List<T>();
-        for (var pagina = 1; ; pagina++)
-        {
-            using var richiesta = new HttpRequestMessage(HttpMethod.Get,
-                $"{_o.Url!.TrimEnd('/')}/wp-json/wc/v3/{percorso}{(percorso.Contains('?') ? '&' : '?')}per_page=100&page={pagina}");
-            richiesta.Headers.Authorization = new AuthenticationHeaderValue("Basic",
-                Convert.ToBase64String(Encoding.UTF8.GetBytes($"{_o.ChiaveConsumatore}:{_o.SegretoConsumatore}")));
-            using var risposta = await http.SendAsync(richiesta, ct);
-            if (!risposta.IsSuccessStatusCode) throw new HttpRequestException($"WooCommerce HTTP {(int)risposta.StatusCode}");
-            tutti.AddRange(await risposta.Content.ReadFromJsonAsync<List<T>>(Json, ct) ?? []);
-            var pagine = risposta.Headers.TryGetValues("X-WP-TotalPages", out var valori) && int.TryParse(valori.FirstOrDefault(), out var n) ? n : 1;
-            if (pagina >= pagine) return tutti;
-        }
-    }
+    private async Task<List<T>> TuttiAsync<T>(string percorso, CancellationToken ct) =>
+        (await woo.TuttiAsync(percorso, ct)).Select(e => e.Deserialize<T>(Json)!).ToList();
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
