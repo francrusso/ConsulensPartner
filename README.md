@@ -4,8 +4,9 @@ Piattaforma Consulens per partner, affiliati e influencer: collaboratori e gerar
 coupon WooCommerce e Stripe, vendite attribuite, commissioni e retrocessioni di rete, pagamenti, campagne partner con
 codici, lead, materiali. Sostituisce il portale affiliazioni in Next.js (`collaborazioni-consulens/portale-affiliazioni-consulens`).
 
-**Stato**: fase 1 del piano completata in locale: accesso, inviti, recupero password, utenti dello staff con permessi,
-registro attività. Le sezioni del vecchio portale arrivano con le fasi successive.
+**Stato**: fasi 1 e 2 del piano completate in locale: accesso, inviti, recupero password, utenti dello staff con permessi,
+registro attività; collaboratori e accesso partner, contratti con PDF firmato e rinnovo tacito, regole economiche,
+materiali, segnalazioni con ActiveCampaign. Le altre sezioni del vecchio portale arrivano con le fasi successive.
 
 ## Avvio rapido
 

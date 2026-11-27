@@ -1,4 +1,9 @@
+using CP.Domain.Collaboratori;
+using CP.Domain.Contratti;
+using CP.Domain.Lead;
+using CP.Domain.Materiali;
 using CP.Domain.Registro;
+using CP.Domain.RegoleEconomiche;
 using CP.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -13,6 +18,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public const string Schema = "partner";
 
     public DbSet<VoceRegistro> Registro => Set<VoceRegistro>();
+    public DbSet<Collaboratore> Collaboratori => Set<Collaboratore>();
+    public DbSet<RegolaEconomica> RegoleEconomiche => Set<RegolaEconomica>();
+    public DbSet<Contratto> Contratti => Set<Contratto>();
+    public DbSet<Materiale> Materiali => Set<Materiale>();
+    public DbSet<Segnalazione> Segnalazioni => Set<Segnalazione>();
     /// <summary>
     /// Chiavi che firmano cookie di accesso e link di invito: nel database restano valide anche quando il server riavvia
     /// l'app (altrimenti a ogni riavvio tutti escono e i link già inviati non valgono più).

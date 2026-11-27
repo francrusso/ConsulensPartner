@@ -1,4 +1,7 @@
+using CP.Infrastructure.ActiveCampaign;
+using CP.Infrastructure.Archivio;
 using CP.Infrastructure.Email;
+using CP.Infrastructure.WooCommerce;
 using CP.Infrastructure.Identity;
 using CP.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
@@ -55,6 +58,18 @@ public static class DependencyInjection
         services.AddSingleton<IInvioEmail, InvioEmailSmtp>();
         services.AddSingleton<CodaEmail>();
         services.AddHostedService<InvioCodaEmail>();
+
+        services.Configure<OpzioniArchivio>(configuration.GetSection("Archivio"));
+        services.AddSingleton<IArchivioDocumenti, ArchivioSuDisco>();
+
+        // Servizi esterni: le chiamate partono dal server, con un tempo massimo e senza seguire redirect
+        // (le credenziali non devono finire su un altro indirizzo).
+        services.Configure<OpzioniWooCommerce>(configuration.GetSection("WooCommerce"));
+        services.AddHttpClient<ICatalogoProdotti, CatalogoWooCommerce>(c => c.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.Configure<OpzioniActiveCampaign>(configuration.GetSection("ActiveCampaign"));
+        services.AddHttpClient<IActiveCampaign, ClienteActiveCampaign>(c => c.Timeout = TimeSpan.FromSeconds(20))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
         services.AddSingleton(TimeProvider.System);
         return services;

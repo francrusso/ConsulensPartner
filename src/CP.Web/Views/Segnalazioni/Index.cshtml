@@ -1,0 +1,83 @@
+@model SegnalazioniViewModel
+@using CP.Domain.Lead
+@{
+    ViewData["Title"] = "Segnalazioni";
+    string? Pagina(int n) => Url.Action("Index", new { q = Model.Ricerca, stato = Model.Stato, collaboratoreId = Model.CollaboratoreId, pagina = n });
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Segnalazioni</h1>
+    <span class="small text-body-secondary">@Model.Totale @(Model.Totale == 1 ? "segnalazione" : "segnalazioni")</span>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca per contatto, azienda o servizio" aria-label="Cerca segnalazioni" value="@Model.Ricerca" />
+                </div>
+            </div>
+            <div>
+                <label for="collaboratoreId" class="visually-hidden">Collaboratore</label>
+                <select id="collaboratoreId" name="collaboratoreId" class="form-select" aria-label="Filtra per collaboratore">
+                    <option value="">Tutti i collaboratori</option>
+                    @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@(Model.CollaboratoreId == id)">@nome</option> }
+                </select>
+            </div>
+            <div>
+                <label for="stato" class="visually-hidden">Stato</label>
+                <select id="stato" name="stato" class="form-select" aria-label="Filtra per stato">
+                    <option value="">Tutti gli stati</option>
+                    @foreach (var s in Enum.GetValues<StatoLead>()) { <option value="@s" selected="@(Model.Stato == s)">@s.Nome()</option> }
+                </select>
+            </div>
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Data</th>
+                    <th scope="col">Contatto</th>
+                    <th scope="col">Azienda</th>
+                    <th scope="col">Servizio</th>
+                    <th scope="col">Segnalato da</th>
+                    <th scope="col">Stato</th>
+                    <th scope="col">ActiveCampaign</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Righe.Count == 0)
+                {
+                    <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-user-shared-line"></i></span><div>Nessuna segnalazione</div></td></tr>
+                }
+                @foreach (var r in Model.Righe)
+                {
+                    var s = r.Segnalazione;
+                    <tr>
+                        <td data-label="Data" class="text-nowrap">@s.CreatoIl.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                        <td data-label="Contatto"><a asp-action="Dettaglio" asp-route-id="@s.Id">@s.Nome @s.Cognome</a><div class="small text-body-secondary">@s.Email</div></td>
+                        <td data-label="Azienda">@(s.Azienda ?? "—")</td>
+                        <td data-label="Servizio">@s.Servizio</td>
+                        <td data-label="Segnalato da">@r.Collaboratore</td>
+                        <td data-label="Stato"><span class="badge bg-light text-dark border">@s.Stato.Nome()</span></td>
+                        <td data-label="ActiveCampaign">
+                            @switch (s.StatoInvio)
+                            {
+                                case StatoInvioLead.Inviato: <span class="badge bg-success">Inviato</span> break;
+                                case StatoInvioLead.NonRiuscito: <span class="badge bg-danger">Non riuscito</span> break;
+                                case StatoInvioLead.InAttesa: <span class="badge bg-warning text-dark">In attesa</span> break;
+                                default: <span class="text-body-secondary">—</span> break;
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+</section>

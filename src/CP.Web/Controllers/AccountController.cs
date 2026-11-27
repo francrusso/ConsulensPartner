@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text;
 using CP.Infrastructure.Identity;
+using CP.Infrastructure.Persistence;
 using CP.Web.Infrastruttura;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
@@ -81,7 +82,7 @@ public sealed class ProfiloViewModel
 /// "Ricorda accesso" tiene la sessione per 30 giorni anche chiudendo il browser; senza, la sessione dura 12 ore.
 /// </summary>
 public sealed class AccountController(SignInManager<ApplicationUser> signIn, UserManager<ApplicationUser> users,
-    ServizioAccessi accessi, UtenteCorrente corrente, RegistroAttivita registro, TimeProvider orologio,
+    ServizioAccessi accessi, UtenteCorrente corrente, RegistroAttivita registro, TimeProvider orologio, AppDbContext db,
     ILogger<AccountController> logger) : AppController
 {
     public static readonly TimeSpan DurataRicordaAccesso = TimeSpan.FromDays(30);
@@ -271,6 +272,12 @@ public sealed class AccountController(SignInManager<ApplicationUser> signIn, Use
         var esito = await users.ChangeEmailAsync(utente, email, t);
         if (!esito.Succeeded) return View("LinkNonValido");
         await users.SetUserNameAsync(utente, email);
+        // Per un partner l'email di accesso è anche quella del collaboratore (anomalia A8).
+        if (utente.CollaboratoreId is { } cid && await db.Collaboratori.FindAsync(cid) is { } collaboratore)
+        {
+            collaboratore.CambiaEmail(email, orologio.GetUtcNow().UtcDateTime);
+            await db.SaveChangesAsync();
+        }
         await registro.RegistraAsync("email.cambiata", "utente", utente.Id, new { email = vecchia }, new { email },
             autore: (utente.Id, email));
         if (corrente.UserId == utente.Id) await signIn.RefreshSignInAsync(utente);

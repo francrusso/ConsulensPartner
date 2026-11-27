@@ -1,0 +1,42 @@
+@model (RigaForm Riga, string Indice)
+@using CP.Domain.RegoleEconomiche
+@using System.Globalization
+@* Una riga di una regola per prodotto. Indice "__i__" = modello per le righe aggiunte da JavaScript. *@
+@{
+    var (r, i) = Model;
+    var it = CultureInfo.GetCultureInfo("it-IT");
+    string N(decimal? v) => (v ?? 0).ToString("0.##", it);
+    string Nome(string campo) => $"Righe[{i}].{campo}";
+    var automatica = r.Fatturazione == Fatturazione.Automatica;
+    var varianti = string.IsNullOrWhiteSpace(r.VariantiJson) ? [] : System.Text.Json.JsonSerializer.Deserialize<List<VarianteFatturazione>>(r.VariantiJson) ?? [];
+}
+<tr class="riga-prodotto" data-riga>
+    <td>
+        <strong data-etichetta>@r.NomeProdotto@(string.IsNullOrWhiteSpace(r.NomeVariante) ? "" : " · " + r.NomeVariante)</strong>
+        <div class="small text-body-secondary" data-dettagli>
+            ID @r.ProdottoId@(r.VarianteId is { } v ? $" · variante {v}" : "")
+            @if (automatica) { <span> · fatturazione automatica: @string.Join(", ", varianti.Select(x => $"{x.Etichetta} ({x.Mesi.ToString("0.##", it)} mesi)"))</span> }
+            @if (!string.IsNullOrWhiteSpace(r.ServizioNome)) { <span> · @r.ServizioNome</span> }
+        </div>
+        <input type="hidden" name="@Nome("ProdottoId")" value="@r.ProdottoId" />
+        <input type="hidden" name="@Nome("VarianteId")" value="@r.VarianteId" />
+        <input type="hidden" name="@Nome("NomeProdotto")" value="@r.NomeProdotto" />
+        <input type="hidden" name="@Nome("NomeVariante")" value="@r.NomeVariante" />
+        <input type="hidden" name="@Nome("Fatturazione")" value="@r.Fatturazione" />
+        <input type="hidden" name="@Nome("VariantiJson")" value="@r.VariantiJson" />
+        <input type="hidden" name="@Nome("ServizioChiave")" value="@r.ServizioChiave" />
+        <input type="hidden" name="@Nome("ServizioNome")" value="@r.ServizioNome" />
+        <input type="hidden" name="@Nome("ServizioCategoria")" value="@r.ServizioCategoria" />
+    </td>
+    <td>
+        <select name="@Nome("Modo")" class="form-select form-select-sm" aria-label="Tipo di valore">
+            <option value="@ModoValore.Fisso" selected="@(r.Modo == ModoValore.Fisso)">€</option>
+            <option value="@ModoValore.Percentuale" selected="@(r.Modo == ModoValore.Percentuale)">%</option>
+        </select>
+    </td>
+    <td><div class="coppia-importi"><input name="@Nome("Diretto")" value="@N(r.Diretto)" inputmode="decimal" class="form-control form-control-sm" aria-label="Prima vendita, cliente diretto" /><input name="@Nome("Lead")" value="@N(r.Lead)" inputmode="decimal" class="form-control form-control-sm" aria-label="Prima vendita, cliente segnalato" /></div></td>
+    <td data-solo-rinnovi><div class="coppia-importi"><input name="@Nome("RinnovoDiretto")" value="@N(r.RinnovoDiretto ?? r.Diretto)" inputmode="decimal" class="form-control form-control-sm" aria-label="Rinnovo, cliente diretto" /><input name="@Nome("RinnovoLead")" value="@N(r.RinnovoLead ?? r.Lead)" inputmode="decimal" class="form-control form-control-sm" aria-label="Rinnovo, cliente segnalato" /></div></td>
+    <td><div class="coppia-importi"><input name="@Nome("ReteDiretto")" value="@N(r.ReteDiretto)" inputmode="decimal" class="form-control form-control-sm" aria-label="Rete, cliente diretto" /><input name="@Nome("ReteLead")" value="@N(r.ReteLead)" inputmode="decimal" class="form-control form-control-sm" aria-label="Rete, cliente segnalato" /></div></td>
+    <td data-solo-rinnovi><div class="coppia-importi"><input name="@Nome("RinnovoReteDiretto")" value="@N(r.RinnovoReteDiretto ?? r.ReteDiretto)" inputmode="decimal" class="form-control form-control-sm" aria-label="Rinnovo rete, cliente diretto" /><input name="@Nome("RinnovoReteLead")" value="@N(r.RinnovoReteLead ?? r.ReteLead)" inputmode="decimal" class="form-control form-control-sm" aria-label="Rinnovo rete, cliente segnalato" /></div></td>
+    <td class="text-end"><span class="customer-actions"><button type="button" data-togli-riga title="Togli la riga" aria-label="Togli @r.NomeProdotto"><i class="ri-delete-bin-line" aria-hidden="true"></i></button></span></td>
+</tr>

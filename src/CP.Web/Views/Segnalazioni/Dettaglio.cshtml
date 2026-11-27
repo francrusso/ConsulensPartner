@@ -1,0 +1,55 @@
+@model CP.Domain.Lead.Segnalazione
+@using CP.Domain.Lead
+@{
+    ViewData["Title"] = $"{Model.Nome} {Model.Cognome}";
+    ViewData["Percorso"] = new List<(string, string?)> { ("Segnalazioni", Url.Action("Index")) };
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
+    <span class="badge bg-light text-dark border">@Model.Stato.Nome()</span>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-7">
+        <section class="card radius-15 p-3 p-md-4 h-100">
+            <h2 class="h6 mb-3">Contatto</h2>
+            <dl class="scheda row mb-0">
+                <div class="col-sm-6"><dt>Email</dt><dd>@Model.Email</dd></div>
+                <div class="col-sm-6"><dt>Telefono</dt><dd>@(Model.Telefono ?? "—")</dd></div>
+                <div class="col-sm-6"><dt>Azienda</dt><dd>@(Model.Azienda ?? "—")</dd></div>
+                <div class="col-sm-6"><dt>Partita IVA</dt><dd>@(Model.PartitaIva ?? "—")</dd></div>
+                <div class="col-sm-6"><dt>Servizio di interesse</dt><dd>@Model.Servizio</dd></div>
+                <div class="col-sm-6"><dt>Segnalato da</dt><dd><a asp-controller="Collaboratori" asp-action="Modifica" asp-route-id="@Model.CollaboratoreId">@ViewBag.Collaboratore</a> il @Model.CreatoIl.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</dd></div>
+                <div class="col-12"><dt>Note del collaboratore</dt><dd class="text-pre-wrap">@(Model.Note ?? "—")</dd></div>
+            </dl>
+        </section>
+    </div>
+    <div class="col-xl-5 d-grid gap-3 align-content-start">
+        <form asp-action="Dettaglio" asp-route-id="@Model.Id" method="post" class="card radius-15 p-3 p-md-4 d-grid gap-3">
+            <h2 class="h6 mb-0">Avanzamento</h2>
+            <div>
+                <label for="stato" class="form-label">Stato</label>
+                <select id="stato" name="stato" class="form-select">
+                    @foreach (var s in Enum.GetValues<StatoLead>()) { <option value="@s" selected="@(Model.Stato == s)">@s.Nome()</option> }
+                </select>
+            </div>
+            <div>
+                <label for="noteInterne" class="form-label">Note interne</label>
+                <textarea id="noteInterne" name="noteInterne" class="form-control" rows="4" maxlength="5000">@Model.NoteInterne</textarea>
+                <p class="small text-body-secondary mt-1 mb-0">Il collaboratore non le vede.</p>
+            </div>
+            <div><button type="submit" class="btn btn-primary">Salva</button></div>
+        </form>
+        <section class="card radius-15 p-3 p-md-4">
+            <h2 class="h6 mb-2">ActiveCampaign</h2>
+            <p class="mb-2">@Model.StatoInvio.Nome()@(Model.InviatoIl is { } i ? $" il {i.ToLocalTime():dd/MM/yyyy HH:mm}" : "")</p>
+            @if (Model.ErroreInvio is not null) { <p class="small text-danger mb-2">@Model.ErroreInvio</p> }
+            @if (Model.StatoInvio is StatoInvioLead.NonRiuscito or StatoInvioLead.NonInviato)
+            {
+                <form asp-action="Reinvia" asp-route-id="@Model.Id" method="post">
+                    <button type="submit" class="btn btn-outline-primary">@(Model.StatoInvio == StatoInvioLead.NonInviato ? "Invia ad ActiveCampaign" : "Riprova l'invio")</button>
+                </form>
+            }
+        </section>
+    </div>
+</div>

@@ -14,6 +14,7 @@ internal sealed class ApplicationUserConfiguration : IEntityTypeConfiguration<Ap
         b.Property(x => x.Nome).HasMaxLength(ApplicationUser.LunghezzaNome).IsRequired();
         // Al massimo un accesso per collaboratore. Su SQL Server EF aggiunge da sé il filtro "IS NOT NULL" (lo staff non ha collaboratore).
         b.HasIndex(x => x.CollaboratoreId).IsUnique();
+        b.HasOne<CP.Domain.Collaboratori.Collaboratore>().WithMany().HasForeignKey(x => x.CollaboratoreId).OnDelete(DeleteBehavior.Restrict);
     }
 }
 

@@ -1,0 +1,211 @@
+@model RegolaViewModel
+@using CP.Domain.RegoleEconomiche
+@using System.Globalization
+@{
+    var nuova = Model.Id is null;
+    var f = Model.Form;
+    ViewData["Title"] = nuova ? "Nuova regola economica" : f.Nome;
+    ViewData["Percorso"] = new List<(string, string?)> { ("Contratti", Url.Action("Index", "Contratti")), ("Regole economiche", Url.Action("Index")) };
+    var it = CultureInfo.GetCultureInfo("it-IT");
+    // Il catalogo per il menù "Aggiungi prodotto", raggruppato per categoria e servizio.
+    var catalogoJson = System.Text.Json.JsonSerializer.Serialize(Model.Catalogo.Select(v => new
+    {
+        v.Chiave, v.ProdottoId, v.VarianteId, v.NomeProdotto, v.NomeVariante, v.Etichetta,
+        Automatica = v.FatturazioneAutomatica,
+        Varianti = v.VariantiFatturazione.Select(x => new { x.VarianteId, x.Etichetta, x.Mesi }),
+        ServizioChiave = v.Servizio.Chiave, ServizioNome = v.Servizio.Nome, ServizioCategoria = v.Servizio.Categoria,
+    }));
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
+    @if (!nuova && f.Predefinita) { <span class="badge bg-primary">Predefinita</span> }
+    @if (!nuova && !f.Attiva) { <span class="badge bg-secondary">Disattivata</span> }
+</div>
+
+<form asp-action="@(nuova ? "Nuova" : "Modifica")" asp-route-id="@Model.Id" method="post" class="card radius-15 p-3 p-md-4" id="formRegola" novalidate>
+    <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
+    @if (Model.Ritorno is not null) { <input type="hidden" name="ritorno" value="@Model.Ritorno" /> }
+    <div class="row g-3">
+        <div class="col-md-6">
+            <label for="Nome" class="form-label">Nome</label>
+            <input id="Nome" name="Nome" value="@f.Nome" class="form-control" required maxlength="180" />
+            @Html.ValidationMessage("Nome", new { @class = "text-danger" })
+        </div>
+        <div class="col-md-3">
+            <label for="Tipo" class="form-label">Calcolo</label>
+            <select id="Tipo" name="Tipo" class="form-select">
+                @foreach (var t in Enum.GetValues<TipoCalcolo>()) { <option value="@t" selected="@(f.Tipo == t)">@t.Nome()</option> }
+            </select>
+        </div>
+        <div class="col-md-3" data-solo-semplice>
+            <label for="Valore" class="form-label" data-etichetta-valore>Valore</label>
+            <input id="Valore" name="Valore" value="@f.Valore?.ToString("0.####", it)" inputmode="decimal" class="form-control" placeholder="0,00" />
+        </div>
+        <div class="col-12 d-flex flex-wrap gap-4">
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="ValeAncheRinnovi" name="ValeAncheRinnovi" value="true" checked="@f.ValeAncheRinnovi" />
+                <label class="form-check-label" for="ValeAncheRinnovi">Vale anche per i rinnovi</label>
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="Predefinita" name="Predefinita" value="true" checked="@f.Predefinita" />
+                <label class="form-check-label" for="Predefinita">Predefinita</label>
+            </div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="Attiva" name="Attiva" value="true" checked="@f.Attiva" />
+                <label class="form-check-label" for="Attiva">Attiva</label>
+            </div>
+        </div>
+        <div class="col-md-3" data-solo-semplice data-solo-rinnovi>
+            <label for="ValoreRinnovo" class="form-label">Valore sui rinnovi</label>
+            <input id="ValoreRinnovo" name="ValoreRinnovo" value="@f.ValoreRinnovo?.ToString("0.####", it)" inputmode="decimal" class="form-control" placeholder="0,00" />
+        </div>
+    </div>
+
+    <section class="mt-4" data-solo-prodotto>
+        <h2 class="h6 mb-1">Importi per prodotto</h2>
+        <p class="small text-body-secondary mb-3">
+            Per ogni prodotto: cliente diretto e cliente segnalato (lead), alla prima vendita, sui rinnovi e per la rete (i superiori del collaboratore).
+            Con la fatturazione automatica l'importo fisso si riporta ai mesi di ogni variante (× mesi / 12); la percentuale vale sul totale della riga senza IVA.
+        </p>
+        <div class="table-responsive">
+            <table class="table align-middle tabella-righe">
+                <thead>
+                    <tr>
+                        <th scope="col">Prodotto</th>
+                        <th scope="col">Valore</th>
+                        <th scope="col">Prima vendita<br /><small>diretto · lead</small></th>
+                        <th scope="col" data-solo-rinnovi>Rinnovo<br /><small>diretto · lead</small></th>
+                        <th scope="col">Rete<br /><small>diretto · lead</small></th>
+                        <th scope="col" data-solo-rinnovi>Rinnovo rete<br /><small>diretto · lead</small></th>
+                        <th scope="col"><span class="visually-hidden">Azioni</span></th>
+                    </tr>
+                </thead>
+                <tbody id="righe">
+                    @for (var i = 0; i < f.Righe.Count; i++) { <partial name="_RigaProdotto" model="(f.Righe[i], i.ToString())" /> }
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-body-secondary" id="nessunaRiga" hidden>Nessun prodotto: aggiungine almeno uno.</p>
+
+        <div class="row g-2 align-items-end">
+            @if (Model.Catalogo.Count > 0)
+            {
+                <div class="col-lg-8">
+                    <label for="voceCatalogo" class="form-label">Aggiungi dal catalogo WooCommerce</label>
+                    <select id="voceCatalogo" class="form-select select-catalogo">
+                        <option value="">Cerca un prodotto</option>
+                        @foreach (var categoria in Model.Catalogo.GroupBy(v => v.Servizio.Categoria).OrderBy(g => g.Key))
+                        {
+                            <optgroup label="@categoria.Key">
+                                @foreach (var v in categoria) { <option value="@v.Chiave">@v.Etichetta</option> }
+                            </optgroup>
+                        }
+                    </select>
+                </div>
+                <div class="col-lg-2"><button type="button" class="btn btn-outline-primary w-100" id="aggiungiCatalogo">Aggiungi</button></div>
+            }
+            else if (Model.AvvisoCatalogo is not null)
+            {
+                <div class="col-12"><div class="alert alert-warning radius-15 mb-2">@Model.AvvisoCatalogo</div></div>
+            }
+        </div>
+        <details class="mt-3">
+            <summary class="small">Aggiungi a mano (ID del prodotto WooCommerce)</summary>
+            <div class="row g-2 align-items-end mt-1">
+                <div class="col-md-2"><label for="manualeProdotto" class="form-label small">ID prodotto</label><input id="manualeProdotto" inputmode="numeric" class="form-control" /></div>
+                <div class="col-md-2"><label for="manualeVariante" class="form-label small">ID variante</label><input id="manualeVariante" inputmode="numeric" class="form-control" placeholder="facoltativo" /></div>
+                <div class="col-md-5"><label for="manualeNome" class="form-label small">Nome</label><input id="manualeNome" class="form-control" maxlength="300" /></div>
+                <div class="col-md-3"><button type="button" class="btn btn-outline-primary w-100" id="aggiungiManuale">Aggiungi</button></div>
+            </div>
+        </details>
+    </section>
+
+    <template id="modelloRiga">
+        <partial name="_RigaProdotto" model='(new RigaForm(), "__i__")' />
+    </template>
+
+    <div class="d-flex flex-wrap justify-content-between gap-2 mt-4">
+        <div>@if (!nuova) { <span class="small text-body-secondary">Usata da @Model.Contratti @(Model.Contratti == 1 ? "contratto" : "contratti")</span> }</div>
+        <div class="d-flex gap-2">
+            <a href="@(Model.Ritorno ?? Url.Action("Index"))" class="btn btn-outline-secondary">Annulla</a>
+            <button type="submit" class="btn btn-primary">@(nuova ? "Crea regola" : "Salva")</button>
+        </div>
+    </div>
+</form>
+
+@if (!nuova && f.Attiva)
+{
+    <form asp-action="Disattiva" asp-route-id="@Model.Id" method="post" class="mt-3 text-end"
+          onsubmit="return confirm('Disattivare la regola? È usata da @Model.Contratti @(Model.Contratti == 1 ? "contratto" : "contratti"). Quando ci saranno le commissioni (fase 4), quelle in attesa dei contratti che la usano verranno annullate.');">
+        <button type="submit" class="btn btn-outline-danger">Disattiva regola</button>
+    </form>
+}
+
+<script type="application/json" id="catalogo">@Html.Raw(catalogoJson)</script>
+@section Scripts {
+    <script>
+        (function () {
+            const form = document.getElementById('formRegola');
+            const tipo = document.getElementById('Tipo');
+            const rinnovi = document.getElementById('ValeAncheRinnovi');
+            const righe = document.getElementById('righe');
+            const catalogo = JSON.parse(document.getElementById('catalogo').textContent);
+
+            function aggiorna() {
+                const prodotto = tipo.value === 'PerProdotto';
+                document.querySelectorAll('[data-solo-prodotto]').forEach(e => e.hidden = !prodotto);
+                document.querySelectorAll('[data-solo-semplice]').forEach(e => e.hidden = prodotto || (e.hasAttribute('data-solo-rinnovi') && !rinnovi.checked));
+                form.querySelectorAll('.tabella-righe [data-solo-rinnovi]').forEach(e => e.hidden = !rinnovi.checked);
+                document.querySelector('[data-etichetta-valore]').textContent = tipo.value === 'Percentuale' ? 'Percentuale (%)' : 'Importo per vendita (€)';
+                document.getElementById('nessunaRiga').hidden = righe.children.length > 0;
+            }
+
+            function aggiungi(d) {
+                const riga = document.getElementById('modelloRiga').content.firstElementChild.cloneNode(true);
+                const imposta = (campo, valore) => { riga.querySelector(`[name$=".${campo}"]`).value = valore ?? ''; };
+                imposta('ProdottoId', d.ProdottoId);
+                imposta('VarianteId', d.VarianteId);
+                imposta('NomeProdotto', d.NomeProdotto);
+                imposta('NomeVariante', d.NomeVariante);
+                imposta('Fatturazione', d.Automatica ? 'Automatica' : 'Manuale');
+                imposta('VariantiJson', d.Automatica ? JSON.stringify(d.Varianti) : '');
+                imposta('ServizioChiave', d.ServizioChiave);
+                imposta('ServizioNome', d.ServizioNome);
+                imposta('ServizioCategoria', d.ServizioCategoria);
+                riga.querySelector('[data-etichetta]').textContent = d.NomeVariante ? `${d.NomeProdotto} · ${d.NomeVariante}` : d.NomeProdotto;
+                let dettagli = `ID ${d.ProdottoId}` + (d.VarianteId ? ` · variante ${d.VarianteId}` : '');
+                if (d.Automatica) dettagli += ' · fatturazione automatica: ' + d.Varianti.map(v => `${v.Etichetta} (${String(v.Mesi).replace('.', ',')} mesi)`).join(', ');
+                if (d.ServizioNome) dettagli += ` · ${d.ServizioNome}`;
+                riga.querySelector('[data-dettagli]').textContent = dettagli;
+                righe.appendChild(riga);
+                aggiorna();
+            }
+
+            document.getElementById('aggiungiCatalogo')?.addEventListener('click', () => {
+                const chiave = document.getElementById('voceCatalogo').value;
+                const voce = catalogo.find(v => v.Chiave === chiave);
+                if (voce) aggiungi(voce);
+            });
+            document.getElementById('aggiungiManuale').addEventListener('click', () => {
+                const id = parseInt(document.getElementById('manualeProdotto').value, 10);
+                const variante = parseInt(document.getElementById('manualeVariante').value, 10);
+                const nome = document.getElementById('manualeNome').value.trim();
+                if (!(id > 0) || !nome) { alert('Indica almeno ID e nome del prodotto.'); return; }
+                aggiungi({ ProdottoId: id, VarianteId: variante > 0 ? variante : null, NomeProdotto: nome, NomeVariante: '', Automatica: false, Varianti: [] });
+            });
+            righe.addEventListener('click', e => {
+                const bottone = e.target.closest('[data-togli-riga]');
+                if (bottone) { bottone.closest('[data-riga]').remove(); aggiorna(); }
+            });
+            // Prima dell'invio le righe si numerano da 0, come vuole il model binding di ASP.NET.
+            form.addEventListener('submit', () => {
+                Array.from(righe.children).forEach((riga, n) => riga.querySelectorAll('[name^="Righe["]').forEach(campo =>
+                    campo.name = campo.name.replace(/^Righe\[[^\]]+\]/, `Righe[${n}]`)));
+            });
+            tipo.addEventListener('change', aggiorna);
+            rinnovi.addEventListener('change', aggiorna);
+            if ($.fn.select2) $('.select-catalogo').select2({ width: '100%', placeholder: 'Cerca un prodotto' });
+            aggiorna();
+        })();
+    </script>
+}

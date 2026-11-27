@@ -90,3 +90,13 @@ td.elenco-vuoto { text-align: center; padding: 2.5rem 1rem !important; color: va
 /* Panoramica provvisoria */
 .prossime-sezioni { columns: 2 240px; padding-left: 1.1rem; margin: 0; }
 .prossime-sezioni li { margin-bottom: 6px; break-inside: avoid; }
+
+/* Regole economiche: righe per prodotto con le coppie di importi diretto · lead */
+.tabella-righe th { font-size: 12px; white-space: nowrap; }
+.tabella-righe th small { font-weight: 400; color: var(--consulens-muted); }
+.tabella-righe td { vertical-align: top; }
+.coppia-importi { display: flex; gap: 4px; min-width: 150px; }
+.coppia-importi .form-control { width: 72px; text-align: right; }
+
+.text-pre-wrap { white-space: pre-wrap; }
+.tabella-righe select.form-select-sm { min-width: 68px; }

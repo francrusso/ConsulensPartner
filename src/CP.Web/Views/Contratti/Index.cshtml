@@ -1,0 +1,76 @@
+@model ContrattiViewModel
+@using CP.Domain.Contratti
+@{
+    ViewData["Title"] = "Contratti";
+    var adesso = DateTime.UtcNow;
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Contratti</h1>
+    <a asp-controller="RegoleEconomiche" asp-action="Index" class="btn btn-outline-primary"><i class="ri-percent-line" aria-hidden="true"></i> Regole economiche</a>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca per numero" aria-label="Cerca contratti" value="@Model.Ricerca" />
+                </div>
+            </div>
+            <div>
+                <label for="collaboratoreId" class="visually-hidden">Collaboratore</label>
+                <select id="collaboratoreId" name="collaboratoreId" class="form-select" aria-label="Filtra per collaboratore">
+                    <option value="">Tutti i collaboratori</option>
+                    @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@(Model.CollaboratoreId == id)">@nome</option> }
+                </select>
+            </div>
+            <div>
+                <label for="stato" class="visually-hidden">Stato</label>
+                <select id="stato" name="stato" class="form-select" aria-label="Filtra per stato">
+                    <option value="">Tutti gli stati</option>
+                    @foreach (var s in Enum.GetValues<StatoContratto>()) { <option value="@s" selected="@(Model.Stato == s)">@s.Nome()</option> }
+                </select>
+            </div>
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Numero</th>
+                    <th scope="col">Collaboratore</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Regola</th>
+                    <th scope="col">Decorrenza</th>
+                    <th scope="col">Scadenza</th>
+                    <th scope="col">Stato</th>
+                    <th scope="col">PDF</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Righe.Count == 0)
+                {
+                    <tr><td colspan="8" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-file-text-line"></i></span><div>Nessun contratto</div></td></tr>
+                }
+                @foreach (var r in Model.Righe)
+                {
+                    var c = r.Contratto;
+                    <tr>
+                        <td data-label="Numero"><a asp-action="Modifica" asp-route-id="@c.Id">@c.Numero</a></td>
+                        <td data-label="Collaboratore"><a asp-controller="Collaboratori" asp-action="Modifica" asp-route-id="@c.CollaboratoreId">@r.Collaboratore</a></td>
+                        <td data-label="Tipo">@c.Tipo</td>
+                        <td data-label="Regola">@(r.Regola ?? "—")</td>
+                        <td data-label="Decorrenza">@c.DecorrenzaIl.ToString("dd/MM/yyyy")</td>
+                        <td data-label="Scadenza">@(c.ScadenzaIl?.ToString("dd/MM/yyyy") ?? "—")@if (c.RinnovoTacito) { <span class="small text-body-secondary"> · tacito</span> }</td>
+                        <td data-label="Stato"><partial name="_StatoContratto" model="c.StatoEffettivo(adesso)" /></td>
+                        <td data-label="PDF">@if (c.FileFirmato is not null) { <a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@c.Id" title="Scarica il PDF firmato"><i class="ri-file-pdf-2-line" aria-hidden="true"></i><span class="visually-hidden">Scarica</span></a> } else { <span class="text-body-secondary">—</span> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

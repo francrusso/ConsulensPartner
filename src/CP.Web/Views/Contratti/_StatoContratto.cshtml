@@ -1,0 +1,9 @@
+@model CP.Domain.Contratti.StatoContratto
+@using CP.Domain.Contratti
+@switch (Model)
+{
+    case StatoContratto.FirmatoAttivo: <span class="badge bg-success">@Model.Nome()</span> break;
+    case StatoContratto.InviatoPerFirma: <span class="badge bg-info text-dark">@Model.Nome()</span> break;
+    case StatoContratto.DaVisionare: <span class="badge bg-warning text-dark">@Model.Nome()</span> break;
+    default: <span class="badge bg-secondary">@Model.Nome()</span> break;
+}

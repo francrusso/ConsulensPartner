@@ -1,0 +1,165 @@
+@model SchedaContrattoViewModel
+@using CP.Domain.Contratti
+@{
+    var nuovo = Model.Id is null;
+    var f = Model.Form;
+    ViewData["Title"] = nuovo ? "Nuovo contratto" : f.Numero;
+    var ritorno = nuovo
+        ? Url.Action("Nuovo", new { collaboratoreId = f.CollaboratoreId == Guid.Empty ? (Guid?)null : f.CollaboratoreId })
+        : Url.Action("Modifica", new { id = Model.Id });
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
+    @if (Model.StatoEffettivo is { } s) { <partial name="_StatoContratto" model="s" /> }
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <form asp-action="@(nuovo ? "Nuovo" : "Modifica")" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="card radius-15 p-3 p-md-4" id="formContratto" novalidate>
+            <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label for="Numero" class="form-label">Numero</label>
+                    <input id="Numero" name="Numero" value="@f.Numero" class="form-control text-uppercase" required maxlength="80" />
+                    @Html.ValidationMessage("Numero", new { @class = "text-danger" })
+                </div>
+                <div class="col-md-8">
+                    <label for="CollaboratoreId" class="form-label">Collaboratore</label>
+                    <select id="CollaboratoreId" name="CollaboratoreId" class="form-select select-collaboratore" required disabled="@(!nuovo)">
+                        <option value="">Scegli il collaboratore</option>
+                        @foreach (var (id, nome, attivo) in Model.Collaboratori) { <option value="@id" selected="@(f.CollaboratoreId == id)">@nome@(attivo ? "" : " (sospeso)")</option> }
+                    </select>
+                    @if (!nuovo) { <input type="hidden" name="CollaboratoreId" value="@f.CollaboratoreId" /> }
+                    @Html.ValidationMessage("CollaboratoreId", new { @class = "text-danger" })
+                </div>
+                <div class="col-md-4">
+                    <label for="Tipo" class="form-label">Tipo</label>
+                    <input id="Tipo" name="Tipo" value="@f.Tipo" class="form-control" list="tipiContratto" required maxlength="60" />
+                    <datalist id="tipiContratto">@foreach (var t in Contratto.TipiProposti) { <option value="@t"></option> }</datalist>
+                </div>
+                <div class="col-md-4">
+                    <label for="Stato" class="form-label">Stato</label>
+                    <select id="Stato" name="Stato" class="form-select">
+                        @foreach (var st in Enum.GetValues<StatoContratto>()) { <option value="@st" selected="@(f.Stato == st)">@st.Nome()</option> }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label for="RegolaEconomicaId" class="form-label">Regola economica</label>
+                    <select id="RegolaEconomicaId" name="RegolaEconomicaId" class="form-select">
+                        <option value="">Nessuna</option>
+                        @foreach (var (id, nome, attiva) in Model.Regole) { <option value="@id" selected="@(f.RegolaEconomicaId == id)">@nome@(attiva ? "" : " (disattivata)")</option> }
+                    </select>
+                    <a class="small" asp-controller="RegoleEconomiche" asp-action="Nuova" asp-route-ritorno="@ritorno">Crea una nuova regola</a>
+                    <span class="small text-body-secondary">(le modifiche non salvate qui si perdono)</span>
+                </div>
+                <div class="col-md-4">
+                    <label for="DecorrenzaIl" class="form-label">Decorrenza</label>
+                    <input id="DecorrenzaIl" name="DecorrenzaIl" type="date" value="@f.DecorrenzaIl?.ToString("yyyy-MM-dd")" class="form-control" required />
+                    @Html.ValidationMessage("DecorrenzaIl", new { @class = "text-danger" })
+                </div>
+                <div class="col-md-4">
+                    <label for="ScadenzaIl" class="form-label">Scadenza</label>
+                    <input id="ScadenzaIl" name="ScadenzaIl" type="date" value="@f.ScadenzaIl?.ToString("yyyy-MM-dd")" class="form-control" />
+                </div>
+            </div>
+
+            <h2 class="h6 mt-4 mb-2">Rinnovo</h2>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="Ricorrente" name="Ricorrente" value="true" checked="@f.Ricorrente" />
+                <label class="form-check-label" for="Ricorrente">Contratto ricorrente</label>
+            </div>
+            <div data-solo-ricorrente>
+                <div class="form-check form-switch mt-2">
+                    <input class="form-check-input" type="checkbox" role="switch" id="RinnovoTacito" name="RinnovoTacito" value="true" checked="@f.RinnovoTacito" />
+                    <label class="form-check-label" for="RinnovoTacito">Rinnovo tacito: alla scadenza si proroga da solo, mantenendo la data della prima firma</label>
+                </div>
+                <div class="row g-3 mt-1">
+                    <div class="col-md-4" data-solo-tacito>
+                        <label for="MesiRinnovo" class="form-label">Durata di ogni rinnovo</label>
+                        <select id="MesiRinnovo" name="MesiRinnovo" class="form-select">
+                            @foreach (var m in new[] { 1, 3, 6, 12, 24, 36 }) { <option value="@m" selected="@(f.MesiRinnovo == m)">@(m == 1 ? "1 mese" : $"{m} mesi")</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-4" data-non-tacito>
+                        <label for="ModalitaRinnovo" class="form-label">Modalità di rinnovo</label>
+                        <select id="ModalitaRinnovo" name="ModalitaRinnovo" class="form-select">
+                            @foreach (var m in new[] { ModalitaRinnovo.Approvazione, ModalitaRinnovo.Automatico, ModalitaRinnovo.Manuale }) { <option value="@m" selected="@(f.ModalitaRinnovo == m)">@m.Nome()</option> }
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="GiorniPreavviso" class="form-label">Preavviso disdetta (giorni)</label>
+                        <input id="GiorniPreavviso" name="GiorniPreavviso" type="number" min="0" value="@f.GiorniPreavviso" class="form-control" />
+                    </div>
+                </div>
+            </div>
+
+            <h2 class="h6 mt-4 mb-2">Termini</h2>
+            <textarea id="Termini" name="Termini" class="form-control" rows="4" aria-label="Termini del contratto">@f.Termini</textarea>
+
+            <h2 class="h6 mt-4 mb-2">PDF firmato</h2>
+            @if (Model.HaPdf)
+            {
+                <p class="mb-2"><a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@Model.Id"><i class="ri-file-pdf-2-line" aria-hidden="true"></i> Scarica il PDF firmato</a></p>
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" id="RimuoviPdf" name="RimuoviPdf" value="true" />
+                    <label class="form-check-label" for="RimuoviPdf">Rimuovi il PDF</label>
+                </div>
+            }
+            <input type="file" name="pdf" accept="application/pdf,.pdf" class="form-control" aria-label="@(Model.HaPdf ? "Sostituisci il PDF firmato" : "Carica il PDF firmato")" />
+            <p class="small text-body-secondary mt-1 mb-0">Solo PDF, al massimo 20 MB.@(Model.HaPdf ? " Un file nuovo sostituisce quello attuale." : "")</p>
+
+            <div class="d-flex justify-content-end gap-2 mt-4">
+                <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+                <button type="submit" class="btn btn-primary">@(nuovo ? "Crea contratto" : "Salva")</button>
+            </div>
+        </form>
+    </div>
+
+    @if (!nuovo)
+    {
+        <div class="col-xl-4 d-grid gap-3 align-content-start">
+            <section class="card radius-15 p-3 p-md-4">
+                <h2 class="h6 mb-2">Storico dei rinnovi</h2>
+                @if (Model.Storico.Count == 0) { <p class="small text-body-secondary mb-0">Nessun rinnovo.</p> }
+                else
+                {
+                    <ul class="list-unstyled mb-0 small">
+                        @foreach (var r in Model.Storico)
+                        {
+                            <li class="mb-2">
+                                @r.ScadenzaPrecedente.ToString("dd/MM/yyyy") → <strong>@r.NuovaScadenza.ToString("dd/MM/yyyy")</strong>
+                                <div class="text-body-secondary">@(r.Origine == OrigineRinnovo.Automatico ? "Rinnovo tacito" : "Proroga a mano") il @r.RinnovatoIl.ToLocalTime().ToString("dd/MM/yyyy")</div>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+            <section class="card radius-15 p-3 p-md-4">
+                <h2 class="h6 mb-2">Elimina</h2>
+                <p class="small text-body-secondary">L'eliminazione è definitiva; resta traccia nel registro attività. Con il motore delle commissioni (fase 4) annullerà anche le commissioni in attesa del suo periodo.</p>
+                <form asp-action="Elimina" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Eliminare definitivamente il contratto @f.Numero?');">
+                    <button type="submit" class="btn btn-outline-danger">Elimina contratto</button>
+                </form>
+            </section>
+        </div>
+    }
+</div>
+
+@section Scripts {
+    <script>
+        (function () {
+            const ricorrente = document.getElementById('Ricorrente');
+            const tacito = document.getElementById('RinnovoTacito');
+            function aggiorna() {
+                document.querySelectorAll('[data-solo-ricorrente]').forEach(e => e.hidden = !ricorrente.checked);
+                if (!ricorrente.checked) tacito.checked = false;
+                document.querySelectorAll('[data-solo-tacito]').forEach(e => e.hidden = !tacito.checked);
+                document.querySelectorAll('[data-non-tacito]').forEach(e => e.hidden = tacito.checked);
+            }
+            ricorrente.addEventListener('change', aggiorna);
+            tacito.addEventListener('change', aggiorna);
+            aggiorna();
+            if ($.fn.select2) $('.select-collaboratore').select2({ width: '100%', placeholder: 'Scegli il collaboratore' });
+        })();
+    </script>
+}

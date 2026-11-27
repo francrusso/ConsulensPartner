@@ -1,0 +1,81 @@
+@model CollaboratoriViewModel
+@using CP.Domain.Collaboratori
+@{
+    ViewData["Title"] = "Collaboratori";
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Collaboratori</h1>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca per nome, email o slug" aria-label="Cerca collaboratori" value="@Model.Ricerca" />
+                </div>
+            </div>
+            <div>
+                <label for="attivi" class="visually-hidden">Stato</label>
+                <select id="attivi" name="attivi" class="form-select" aria-label="Filtra per stato">
+                    <option value="">Tutti gli stati</option>
+                    <option value="true" selected="@(Model.Attivi == true)">Attivi</option>
+                    <option value="false" selected="@(Model.Attivi == false)">Sospesi</option>
+                </select>
+            </div>
+            @if (Model.Tipo is not null) { <input type="hidden" name="tipo" value="@Model.Tipo" /> }
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <nav class="invoice-filter-categories filtro-stati mb-3" aria-label="Tipo di collaboratore">
+        <a class="badge-filtro-categoria @(Model.Tipo is null ? "active" : "")" asp-action="Index" asp-route-q="@Model.Ricerca" asp-route-attivi="@Model.Attivi">Tutti <span>(@Model.Conteggi.Values.Sum())</span></a>
+        @foreach (var t in Enum.GetValues<TipoCollaboratore>())
+        {
+            <a class="badge-filtro-categoria @(Model.Tipo == t ? "active" : "")" asp-action="Index" asp-route-tipo="@t" asp-route-q="@Model.Ricerca" asp-route-attivi="@Model.Attivi">@t.Nome() <span>(@Model.Conteggi.GetValueOrDefault(t))</span></a>
+        }
+    </nav>
+
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Collaboratore</th>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Superiore</th>
+                    <th scope="col">Contratti</th>
+                    <th scope="col">Accesso al portale</th>
+                    <th scope="col">Stato</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Righe.Count == 0)
+                {
+                    <tr><td colspan="6" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-team-line"></i></span><div>Nessun collaboratore</div></td></tr>
+                }
+                @foreach (var r in Model.Righe)
+                {
+                    var c = r.Collaboratore;
+                    <tr class="customer-result-row">
+                        <td data-label="Collaboratore">
+                            <a class="customer-name" asp-action="Modifica" asp-route-id="@c.Id"><i class="ri-user-line" aria-hidden="true"></i><span>@c.Nome</span></a>
+                            <div class="small text-body-secondary">@c.Email</div>
+                        </td>
+                        <td data-label="Tipo">@c.Tipo.Nome()</td>
+                        <td data-label="Superiore">@(r.Superiore ?? "—")</td>
+                        <td data-label="Contratti">@r.Contratti</td>
+                        <td data-label="Accesso al portale">
+                            @if (r.Accesso is { } a) { <partial name="~/Views/Utenti/_StatoAccesso.cshtml" model="a" /> }
+                            else { <span class="text-body-secondary">Nessuno</span> }
+                        </td>
+                        <td data-label="Stato">
+                            @if (c.Attivo) { <span class="badge bg-success">Attivo</span> } else { <span class="badge bg-secondary">Sospeso</span> }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

@@ -11,6 +11,10 @@
     (string? Url, string Etichetta, string Icona) azione = sezione switch
     {
         "utenti" when Utente.IsAmministratore => (Url.Action("Nuovo", "Utenti"), "Invita utente", "ri-user-add-line"),
+        "collaboratori" when Utente.Ha(PermessoStaff.Collaboratori) => (Url.Action("Nuovo", "Collaboratori"), "Nuovo collaboratore", "ri-user-add-line"),
+        "contratti" when Utente.Ha(PermessoStaff.Contratti) => (Url.Action("Nuovo", "Contratti"), "Nuovo contratto", "ri-file-add-line"),
+        "regoleeconomiche" when Utente.Ha(PermessoStaff.Contratti) => (Url.Action("Nuova", "RegoleEconomiche"), "Nuova regola", "ri-add-line"),
+        "materiali" when Utente.Ha(PermessoStaff.Materiali) => (Url.Action("Nuovo", "Materiali"), "Nuovo materiale", "ri-upload-2-line"),
         _ => (null, "", ""),
     };
 }
@@ -69,6 +73,46 @@
                                 <div class="menu-title">Panoramica</div>
                             </a>
                         </li>
+                        @if (Utente.Ha(PermessoStaff.Collaboratori))
+                        {
+                            <li>
+                                <a asp-controller="Collaboratori" asp-action="Index">
+                                    <div class="parent-icon icon-color-1"><i class="ri-team-line ri-xs"></i></div>
+                                    <div class="menu-title">Collaboratori</div>
+                                </a>
+                            </li>
+                        }
+                        @if (Utente.Ha(PermessoStaff.Lead))
+                        {
+                            <li>
+                                <a asp-controller="Segnalazioni" asp-action="Index">
+                                    <div class="parent-icon icon-color-1"><i class="ri-user-shared-line ri-xs"></i></div>
+                                    <div class="menu-title">Segnalazioni</div>
+                                </a>
+                            </li>
+                        }
+                        @if (Utente.Ha(PermessoStaff.Contratti))
+                        {
+                            <li>
+                                <a href="javascript:;" class="has-arrow">
+                                    <div class="parent-icon icon-color-1"><i class="ri-file-text-line ri-xs"></i></div>
+                                    <div class="menu-title">Contratti</div>
+                                </a>
+                                <ul>
+                                    <li><a asp-controller="Contratti" asp-action="Index">Contratti</a></li>
+                                    <li><a asp-controller="RegoleEconomiche" asp-action="Index">Regole economiche</a></li>
+                                </ul>
+                            </li>
+                        }
+                        @if (Utente.Ha(PermessoStaff.Materiali))
+                        {
+                            <li>
+                                <a asp-controller="Materiali" asp-action="Index">
+                                    <div class="parent-icon icon-color-1"><i class="ri-folder-3-line ri-xs"></i></div>
+                                    <div class="menu-title">Materiali</div>
+                                </a>
+                            </li>
+                        }
                         @if (Utente.IsAmministratore)
                         {
                             <li>

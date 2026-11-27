@@ -1,0 +1,55 @@
+@model List<CP.Domain.RegoleEconomiche.RegolaEconomica>
+@using CP.Domain.RegoleEconomiche
+@{
+    ViewData["Title"] = "Regole economiche";
+    ViewData["Percorso"] = new List<(string, string?)> { ("Contratti", Url.Action("Index", "Contratti")) };
+    var contratti = (Dictionary<Guid, int>)ViewBag.Contratti;
+    var tutte = (bool)ViewBag.Tutte;
+    string Valore(RegolaEconomica r) => r.Tipo switch
+    {
+        TipoCalcolo.Fisso => $"{r.Importo:N2} {r.Valuta}",
+        TipoCalcolo.Percentuale => $"{r.Percentuale:0.####}%",
+        _ => r.Righe.Count == 1 ? "1 prodotto" : $"{r.Righe.Count} prodotti",
+    };
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Regole economiche</h1>
+    <div class="d-flex gap-2">
+        <a asp-action="Index" asp-route-tutte="@(!tutte)" class="btn btn-outline-secondary">@(tutte ? "Solo attive" : "Mostra anche le disattivate")</a>
+    </div>
+</div>
+
+<div class="card radius-15 table-responsive p-1 customer-results">
+    <table class="table mb-0 align-middle">
+        <thead>
+            <tr>
+                <th scope="col">Regola</th>
+                <th scope="col">Calcolo</th>
+                <th scope="col">Valore</th>
+                <th scope="col">Rinnovi</th>
+                <th scope="col">Contratti</th>
+                <th scope="col">Stato</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Count == 0)
+            {
+                <tr><td colspan="6" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-percent-line"></i></span><div>Nessuna regola</div></td></tr>
+            }
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td data-label="Regola">
+                        <a asp-action="Modifica" asp-route-id="@r.Id">@r.Nome</a>
+                        @if (r.Predefinita) { <span class="badge bg-primary ms-1">Predefinita</span> }
+                    </td>
+                    <td data-label="Calcolo">@r.Tipo.Nome()</td>
+                    <td data-label="Valore">@Valore(r)</td>
+                    <td data-label="Rinnovi">@(r.ValeAncheRinnovi ? "Sì" : "No")</td>
+                    <td data-label="Contratti">@contratti.GetValueOrDefault(r.Id)</td>
+                    <td data-label="Stato">@if (r.Attiva) { <span class="badge bg-success">Attiva</span> } else { <span class="badge bg-secondary">Disattivata</span> }</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>

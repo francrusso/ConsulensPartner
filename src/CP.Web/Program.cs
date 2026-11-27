@@ -14,6 +14,10 @@ using Microsoft.Extensions.WebEncoders;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Contratti firmati e materiali su disco, fuori da wwwroot (mai serviti come file statici). Sovrascrivibile con "Archivio:Percorso".
+if (string.IsNullOrWhiteSpace(builder.Configuration["Archivio:Percorso"]))
+    builder.Configuration["Archivio:Percorso"] = Path.Combine(builder.Environment.ContentRootPath, "App_Data", "archivio");
+
 builder.Services.AddInfrastructure(builder.Configuration);
 // Chiavi di cookie e link di invito nel database: un riavvio del server non fa uscire nessuno.
 // Nei test restano in memoria: il database del test nasce dopo l'avvio dell'app.
@@ -47,10 +51,28 @@ foreach (var permesso in PermessiStaff.Tutti)
 builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new TextEncoderSettings(UnicodeRanges.All));
 
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddMemoryCache(o => o.SizeLimit = 5000);
 builder.Services.AddLimitiRichieste();
 builder.Services.AddScoped<UtenteCorrente>();
 builder.Services.AddScoped<RegistroAttivita>();
 builder.Services.AddScoped<ServizioAccessi>();
+builder.Services.AddScoped<ServizioCollaboratori>();
+builder.Services.AddScoped<ServizioRegole>();
+builder.Services.AddScoped<ServizioContratti>();
+builder.Services.AddScoped<ServizioMateriali>();
+builder.Services.AddScoped<ServizioSegnalazioni>();
+builder.Services.AddSingleton<CodaSegnalazioni>();
+// Servizi in background. Nei test d'integrazione si lanciano a mano (il database lo prepara il test).
+if (!builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddHostedService<InvioSegnalazioni>();
+    builder.Services.AddHostedService<RinnoviContratti>();
+}
+else builder.Services.AddSingleton<InvioSegnalazioni>();
+
+// Upload fino a 25 MB (materiali) più il resto del form.
+builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o => o.MultipartBodyLengthLimit = 27 * 1024 * 1024);
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 28 * 1024 * 1024);
 
 builder.Services.AddControllersWithViews(o =>
 {

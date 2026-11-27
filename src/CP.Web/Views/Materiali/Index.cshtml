@@ -1,0 +1,67 @@
+@model List<CP.Domain.Materiali.Materiale>
+@using CP.Domain.Materiali
+@{
+    ViewData["Title"] = "Materiali";
+    var categorie = (List<string>)ViewBag.Categorie;
+    string Dimensione(long b) => b >= 1024 * 1024 ? $"{b / 1024d / 1024:0.#} MB" : $"{Math.Max(1, b / 1024)} KB";
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Materiali</h1>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca per titolo" aria-label="Cerca materiali" value="@ViewBag.Ricerca" />
+                </div>
+            </div>
+            <div>
+                <label for="categoria" class="visually-hidden">Categoria</label>
+                <select id="categoria" name="categoria" class="form-select" aria-label="Filtra per categoria">
+                    <option value="">Tutte le categorie</option>
+                    @foreach (var c in categorie) { <option value="@c" selected="@(c == (string?)ViewBag.Categoria)">@c</option> }
+                </select>
+            </div>
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Titolo</th>
+                    <th scope="col">Categoria</th>
+                    <th scope="col">Formato</th>
+                    <th scope="col">Versione</th>
+                    <th scope="col">Visibilità</th>
+                    <th scope="col">Stato</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Count == 0)
+                {
+                    <tr><td colspan="6" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-folder-3-line"></i></span><div>Nessun materiale</div></td></tr>
+                }
+                @foreach (var m in Model)
+                {
+                    <tr>
+                        <td data-label="Titolo"><a asp-action="Modifica" asp-route-id="@m.Id">@m.Titolo</a></td>
+                        <td data-label="Categoria">@m.Categoria</td>
+                        <td data-label="Formato">
+                            @if (m.File is { } f) { <a asp-controller="Documenti" asp-action="Materiale" asp-route-id="@m.Id">@System.IO.Path.GetExtension(f.NomeOriginale).TrimStart('.').ToUpperInvariant()</a> <span class="small text-body-secondary">@Dimensione(f.Dimensione)</span> }
+                            else { <a href="@m.LinkEsterno" target="_blank" rel="noopener noreferrer">Link</a> }
+                        </td>
+                        <td data-label="Versione">@(m.Versione ?? "—")</td>
+                        <td data-label="Visibilità">@m.Visibilita.Nome()@(m.Visibilita == VisibilitaMateriale.Selezionati ? $" ({m.Destinatari.Count})" : "")</td>
+                        <td data-label="Stato">@if (m.Attivo) { <span class="badge bg-success">Visibile</span> } else { <span class="badge bg-secondary">Nascosto</span> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

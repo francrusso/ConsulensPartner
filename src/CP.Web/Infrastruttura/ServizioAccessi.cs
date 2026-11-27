@@ -92,7 +92,19 @@ public sealed class ServizioAccessi(
 
     public async Task<bool> IsAmministratoreAsync(ApplicationUser u) => await users.IsInRoleAsync(u, Ruoli.Amministratore);
 
-    public async Task<EsitoInvito> InvitaStaffAsync(string indirizzo, DatiStaff dati)
+    public Task<EsitoInvito> InvitaStaffAsync(string indirizzo, DatiStaff dati) =>
+        InvitaAsync(indirizzo, dati.Nome, dati.Amministratore ? [Ruoli.Staff, Ruoli.Amministratore] : [Ruoli.Staff],
+            u => u.Funzione = dati.Amministratore ? null : dati.Funzione,
+            dati.Amministratore ? [] : dati.Permessi.Distinct().Select(p => new Claim(ClaimsPersonalizzati.Permesso, p.ToString())).ToList(),
+            u => Fotografia(u, dati.Amministratore, dati.Permessi));
+
+    /// <summary>Accesso al portale partner per un collaboratore: utente Partner con la sua email, collegato al collaboratore.</summary>
+    public Task<EsitoInvito> InvitaPartnerAsync(string indirizzo, string nome, Guid collaboratoreId) =>
+        InvitaAsync(indirizzo, nome, [Ruoli.Partner], u => u.CollaboratoreId = collaboratoreId, [],
+            u => new { nome = u.Nome, email = u.Email, ruolo = Ruoli.Partner, collaboratoreId });
+
+    private async Task<EsitoInvito> InvitaAsync(string indirizzo, string nome, string[] ruoli, Action<ApplicationUser> completa,
+        IReadOnlyCollection<Claim> claims, Func<ApplicationUser, object> fotografia)
     {
         indirizzo = indirizzo.Trim();
         if (await users.FindByEmailAsync(indirizzo) is not null)
@@ -105,18 +117,14 @@ public sealed class ServizioAccessi(
         await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             db.ChangeTracker.Clear();
-            utente = new ApplicationUser
-            {
-                UserName = indirizzo, Email = indirizzo, Nome = dati.Nome.Trim(),
-                Funzione = dati.Amministratore ? null : dati.Funzione,
-            };
+            utente = new ApplicationUser { UserName = indirizzo, Email = indirizzo, Nome = nome.Trim() };
+            completa(utente);
             await using var tx = await db.Database.BeginTransactionAsync();
             var creato = await users.CreateAsync(utente); // senza password: la sceglierà dal link
             if (!creato.Succeeded) { errore = string.Join(" ", creato.Errors.Select(e => e.Description)); return; }
-            await users.AddToRolesAsync(utente, dati.Amministratore ? [Ruoli.Staff, Ruoli.Amministratore] : [Ruoli.Staff]);
-            if (!dati.Amministratore && dati.Permessi.Count > 0)
-                await users.AddClaimsAsync(utente, dati.Permessi.Distinct().Select(p => new Claim(ClaimsPersonalizzati.Permesso, p.ToString())));
-            await registro.RegistraAsync("utente.invitato", "utente", utente.Id, dopo: Fotografia(utente, dati.Amministratore, dati.Permessi));
+            await users.AddToRolesAsync(utente, ruoli);
+            if (claims.Count > 0) await users.AddClaimsAsync(utente, claims);
+            await registro.RegistraAsync("utente.invitato", "utente", utente.Id, dopo: fotografia(utente));
             await tx.CommitAsync();
         });
         if (errore is not null) return EsitoInvito.Fallito(errore);
@@ -234,6 +242,9 @@ public sealed class ServizioAccessi(
         if (!EmailValida(nuova)) return EsitoInvito.Fallito("Email non valida.");
         if (string.Equals(utente.Email, nuova, StringComparison.OrdinalIgnoreCase)) return EsitoInvito.Fallito("È già la tua email di accesso.");
         if (await users.FindByEmailAsync(nuova) is not null) return EsitoInvito.Fallito($"Esiste già un accesso con l'email {nuova}.");
+        // L'email del partner è anche quella del suo collaboratore (anomalia A8): non deve essere di un altro collaboratore.
+        if (utente.CollaboratoreId is { } cid && await db.Collaboratori.AnyAsync(c => c.Id != cid && c.Email == nuova.ToLower()))
+            return EsitoInvito.Fallito("Questa email è già di un altro collaboratore.");
 
         var token = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(await users.GenerateChangeEmailTokenAsync(utente, nuova)));
         var url = ComponiUrl(link.GetPathByAction("ConfermaEmail", "Account", new { uid = utente.Id, email = nuova, token })

@@ -31,6 +31,10 @@ Poi:
 dotnet run --project src/CP.Web
 ```
 
+**Finché non ci sono le migrazioni** (arrivano con la messa in produzione), su SQLite lo schema si crea solo quando il file
+del database non esiste: dopo un aggiornamento che cambia lo schema, cancella `src/CP.Web/App_Data/partner.db` e riavvia.
+Il super amministratore indicato negli user-secrets si ricrea da solo.
+
 L'app risponde su http://localhost:5310. Al primo avvio crea il database `src/CP.Web/App_Data/partner.db` (escluso da
 git), i ruoli e il super amministratore indicato. Senza `Seed:Amministratore:Password` il super amministratore nasce
 come un invito: la password si sceglie da "Password dimenticata?" (con le email spente il link finisce nel log).
@@ -44,6 +48,9 @@ come un invito: la password si sceglie da "Password dimenticata?" (con le email 
 | `Email:Host`, `Porta` (587), `Ssl` (true), `Utente`, `Password`, `Mittente`, `NomeMittente` | Server SMTP per inviti, recupero password e cambio email. Senza `Host` e `Mittente` le email sono spente e i link compaiono a schermo (inviti) o nel log (recupero). `System.Net.Mail` non supporta il TLS implicito della porta 465: usare la 587 (STARTTLS). |
 | `App:UrlPubblico` | Indirizzo pubblico usato nei link delle email. In produzione è obbligatorio di fatto: non ci si fida dell'header `Host`. |
 | `Database:ApplicaMigrazioni` | `true` = prepara lo schema all'avvio anche fuori da Development. |
+| `Archivio:Percorso` | Cartella dei documenti caricati (PDF dei contratti, materiali), fuori da `wwwroot`. Predefinita: `src/CP.Web/App_Data/archivio`. |
+| `WooCommerce:Url`, `ChiaveConsumatore`, `SegretoConsumatore` | API REST di WooCommerce (https). Per ora serve solo al catalogo dei prodotti nelle regole economiche, letto e tenuto in memoria 30 minuti; senza, i prodotti si aggiungono a mano. Chiave e segreto solo negli user-secrets. |
+| `ActiveCampaign:Url`, `Chiave` | Account ActiveCampaign (`https://nome.api-usN.com`) per le segnalazioni: contatto aggiornato e tag `leadCollaborazioni`, che deve già esistere. Senza, le segnalazioni restano "non riuscite" e si possono rimandare. |
 
 ### SQL Server in locale (facoltativo)
 
@@ -71,6 +78,17 @@ SQL Server vuoto, lo schema si crea dal modello all'avvio in sviluppo.
 - **Password del vecchio portale**: gli hash bcrypt importati si verificano con `HasherPassword` e al primo accesso
   riuscito Identity li riscrive nel proprio formato. Nessuno deve reimpostare la password.
 - **Registro attività**: `RegistroAttivita` scrive chi ha fatto cosa, con prima e dopo in JSON (tabella `Registro`).
+
+## Servizi in background
+
+| Servizio | Cosa fa |
+|---|---|
+| `RinnoviContratti` | All'avvio e ogni ora rinnova tacitamente i contratti scaduti (prima succedeva a ogni apertura della pagina dei dati). |
+| `InvioSegnalazioni` | Manda ad ActiveCampaign le segnalazioni in coda; all'avvio riprende quelle rimaste in attesa. |
+| `InvioCodaEmail` | Spedisce le email in coda (inviti, link, avvisi). |
+
+Nei test (`Testing`) non partono da soli: i test li chiamano quando servono. Sul server IIS il pool dell'applicazione deve
+restare sempre attivo, altrimenti si fermano quando nessuno usa il sito.
 
 ## Test
 
