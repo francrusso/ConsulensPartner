@@ -9,8 +9,14 @@ namespace CP.Web.Infrastruttura;
 /// <summary>Una riga proposta dall'analisi, con il punto del contratto da cui viene e quanto il modello ne è sicuro.</summary>
 public sealed record RigaAnalizzata(RigaForm Riga, string Etichetta, decimal Affidabilita, string Evidenza);
 
-/// <summary>Esito dell'analisi mostrato sopra la regola proposta.</summary>
-public sealed record EsitoAnalisi(int VociLette, IReadOnlyList<RigaAnalizzata> Righe, IReadOnlyList<string> Avvisi);
+/// <summary>
+/// Esito dell'analisi mostrato sopra la regola proposta: le retrocessioni lette nel contratto (sempre, anche senza catalogo)
+/// e le righe della regola che ne derivano per i prodotti WooCommerce.
+/// </summary>
+public sealed record EsitoAnalisi(IReadOnlyList<VoceAnalisi> Voci, IReadOnlyList<RigaAnalizzata> Righe, IReadOnlyList<string> Avvisi)
+{
+    public int VociLette => Voci.Count;
+}
 
 /// <summary>
 /// Dalle voci lette nel contratto alle righe di una regola per prodotto, come <c>expandAnalysisToProductRules</c> del vecchio
@@ -31,19 +37,31 @@ public static class EspansioneAnalisi
         var avvisi = analisi.Avvisi.ToList();
         var righe = new List<RigaAnalizzata>();
         var viste = new HashSet<string>();
+        // Senza catalogo non si collega niente: un solo avviso invece di uno per servizio, gli importi restano nella tabella.
+        if (catalogo.Count == 0 && analisi.Voci.Count > 0)
+        {
+            avvisi.Add("Catalogo WooCommerce non disponibile: le retrocessioni lette non si collegano ai prodotti. Aggiungi le righe a mano con gli importi della tabella.");
+            return new EsitoAnalisi(analisi.Voci, righe, avvisi);
+        }
         foreach (var v in analisi.Voci)
         {
-            var servizio = ServiziCatalogo.Noti.FirstOrDefault(s => s.Chiave == v.ServizioChiave);
             var voci = VociPer(v, catalogo);
             if (voci.Count == 0)
             {
-                avvisi.Add($"Nessun prodotto WooCommerce trovato per {servizio?.Nome ?? v.ServizioChiave}{(v.Piano.Length > 0 ? $" ({v.Piano})" : "")}.");
+                avvisi.Add($"Nessun prodotto WooCommerce trovato per {NomeServizio(v)}.");
                 continue;
             }
             foreach (var voce in voci.Where(x => viste.Add(x.Chiave)))
                 righe.Add(new RigaAnalizzata(Riga(v, voce), voce.Etichetta, v.Affidabilita, v.Evidenza));
         }
-        return new EsitoAnalisi(analisi.Voci.Count, righe, avvisi);
+        return new EsitoAnalisi(analisi.Voci, righe, avvisi);
+    }
+
+    /// <summary>Il servizio del catalogo di una voce, con il piano se c'è (es. "Tenuta contabile ordinaria (Plus)").</summary>
+    public static string NomeServizio(VoceAnalisi v)
+    {
+        var servizio = ServiziCatalogo.Noti.FirstOrDefault(s => s.Chiave == v.ServizioChiave);
+        return $"{servizio?.Nome ?? v.ServizioChiave}{(v.Piano.Length > 0 ? $" ({v.Piano})" : "")}";
     }
 
     private static List<VoceCatalogo> VociPer(VoceAnalisi v, IReadOnlyList<VoceCatalogo> catalogo)

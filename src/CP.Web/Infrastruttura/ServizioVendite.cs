@@ -35,6 +35,14 @@ public sealed class RisultatoVendite
 /// coupon, contratti, regole e gerarchia. Ogni vendita si salva insieme alle sue commissioni: se il calcolo fallisce (per
 /// esempio una decorrenza mancante) non si salva nulla e l'errore resta sull'evento o nell'elenco da riprovare.
 /// </summary>
+/// <summary>Una differenza tra le commissioni importate e quelle che calcola il motore nuovo.</summary>
+public sealed record DifferenzaMotore(Piattaforma Piattaforma, string Vendita, Guid BeneficiarioId, string Beneficiario, decimal? Importata,
+    decimal? Calcolata, StatoCommissione? Stato, string Nota, bool Informativa);
+
+/// <summary>Una commissione toccata dal ricalcolo controllato: prima e dopo.</summary>
+public sealed record DifferenzaRicalcolo(Piattaforma Piattaforma, string Vendita, Guid CommissioneId, Guid BeneficiarioId, string Beneficiario,
+    decimal? ImportoPrima, decimal ImportoDopo, StatoCommissione? StatoPrima, StatoCommissione StatoDopo, string? Motivo);
+
 public sealed class ServizioVendite(AppDbContext db, IClienteWooCommerce woo, IClienteStripe stripe, IOptions<OpzioniMotore> opzioni,
     RegistroAttivita registro, TimeProvider orologio, ILogger<ServizioVendite> logger)
 {
@@ -114,6 +122,18 @@ public sealed class ServizioVendite(AppDbContext db, IClienteWooCommerce woo, IC
     }
 
     /// <summary>Prima vendita da una sessione di checkout con un codice promozionale partner.</summary>
+    /// <summary>A3: totale della sessione senza IVA e senza spedizione.</summary>
+    internal static decimal BaseSessione(JsonElement s)
+    {
+        var dettagli = s.TryGetProperty("total_details", out var d) && d.ValueKind == JsonValueKind.Object ? d : default;
+        return LetturaVendite.Centesimi(s, "amount_total")
+               - (dettagli.ValueKind == JsonValueKind.Object ? LetturaVendite.Centesimi(dettagli, "amount_tax") + LetturaVendite.Centesimi(dettagli, "amount_shipping") : 0);
+    }
+
+    /// <summary>A3: totale della fattura senza IVA (i rinnovi non hanno spedizione).</summary>
+    internal static decimal BaseFattura(JsonElement f) =>
+        f.TryGetProperty("total_excluding_tax", out var te) && te.ValueKind == JsonValueKind.Number ? te.GetInt64() / 100m : LetturaVendite.Centesimi(f, "total");
+
     public async Task<Vendita?> SessioneStripeAsync(JsonElement s, CancellationToken ct = default)
     {
         var (idCodice, codice) = LetturaVendite.CodicePromozionale(s);
@@ -121,8 +141,7 @@ public sealed class ServizioVendite(AppDbContext db, IClienteWooCommerce woo, IC
         var id = LetturaVendite.Testo(s, "id")!;
         var totale = LetturaVendite.Centesimi(s, "amount_total");
         var dettagli = s.TryGetProperty("total_details", out var d) && d.ValueKind == JsonValueKind.Object ? d : default;
-        // A3: base senza IVA e senza spedizione.
-        var baseImponibile = totale - (dettagli.ValueKind == JsonValueKind.Object ? LetturaVendite.Centesimi(dettagli, "amount_tax") + LetturaVendite.Centesimi(dettagli, "amount_shipping") : 0);
+        var baseImponibile = BaseSessione(s);
         var cliente = s.TryGetProperty("customer_details", out var c) && c.ValueKind == JsonValueKind.Object ? c : default;
         var stato = LetturaVendite.Testo(s, "payment_status") ?? "unpaid";
         var creata = LetturaVendite.DaUnix(LetturaVendite.Lungo(s, "created"));
@@ -156,8 +175,7 @@ public sealed class ServizioVendite(AppDbContext db, IClienteWooCommerce woo, IC
         var esistente = await db.Vendite.FirstOrDefaultAsync(v => v.Piattaforma == Piattaforma.Stripe && v.IdEsterno == id, ct);
         var dati = new DatiVendita(Piattaforma.Stripe, id, coupon.ProprietarioId, coupon.Id, LetturaVendite.Testo(f, "customer_email"),
             LetturaVendite.Testo(f, "customer_name"), LetturaVendite.Centesimi(f, "subtotal"), LetturaVendite.Centesimi(f, "total"),
-            // A3: totale della fattura senza IVA (i rinnovi non hanno spedizione).
-            f.TryGetProperty("total_excluding_tax", out var te) && te.ValueKind == JsonValueKind.Number ? te.GetInt64() / 100m : LetturaVendite.Centesimi(f, "total"),
+            BaseFattura(f),
             (LetturaVendite.Testo(f, "currency") ?? "EUR").ToUpperInvariant(), statoFattura == "paid" ? "paid" : statoFattura ?? "open", true,
             LetturaVendite.DaUnix(pagata > 0 ? pagata : LetturaVendite.Lungo(f, "created")), LetturaVendite.DaUnix(LetturaVendite.Lungo(f, "created")),
             [], [], [], null, abbonamento, LetturaVendite.IdEspandibile(f, "payment_intent"));
@@ -250,6 +268,112 @@ public sealed class ServizioVendite(AppDbContext db, IClienteWooCommerce woo, IC
         }
         await db.SaveChangesAsync(ct);
         return n;
+    }
+
+    // ---------------------------------------------------------------- Passaggio dal vecchio portale
+
+    /// <summary>
+    /// Confronto in sola lettura (paragrafo 9 del piano): ricalcola da zero ogni vendita con il motore nuovo, senza salvare,
+    /// e lo confronta con le commissioni importate (rettifiche escluse). Una differenza su una commissione automatica va
+    /// spiegata; su una manuale, eliminata o annullata è solo informativa, perché il motore non la tocca (A4).
+    /// </summary>
+    public async Task<(int Vendite, List<DifferenzaMotore> Differenze, List<string> Errori)> ConfrontaAsync(CancellationToken ct = default)
+    {
+        var dati = await DatiAsync(ct);
+        var coupon = await db.Coupon.AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
+        var vendite = await db.Vendite.AsNoTracking().OrderBy(v => v.CreatoIl).ToListAsync(ct);
+        var importate = (await db.Commissioni.AsNoTracking().Where(c => c.VenditaId != null && c.Tipo != TipoCommissione.Rettifica).ToListAsync(ct))
+            .ToLookup(c => c.VenditaId!.Value);
+        var differenze = new List<DifferenzaMotore>();
+        var errori = new List<string>();
+        foreach (var v in vendite)
+        {
+            var contesto = new ContestoCalcolo
+            {
+                Vendita = v, Coupon = v.CouponId is { } c ? coupon.GetValueOrDefault(c) : null, Collaboratori = dati.Collaboratori,
+                Contratti = dati.Contratti, Regole = dati.Regole, Commissioni = [], Rettifiche = [], Adesso = Adesso,
+            };
+            try { MotoreCommissioni.Calcola(contesto); }
+            catch (DomainException ex) { errori.Add($"{v.Piattaforma} {v.IdEsterno}: {ex.Message}"); continue; }
+            var calcolate = contesto.Nuove.Where(k => k.Stato != StatoCommissione.Annullata && k.Tipo != TipoCommissione.Rettifica)
+                .GroupBy(k => k.BeneficiarioId).ToDictionary(g => g.Key, g => g.Sum(k => k.Importo));
+            var vecchie = importate[v.Id].GroupBy(k => k.BeneficiarioId).ToDictionary(g => g.Key, g => g.OrderBy(k => k.EliminataIl != null).First());
+            var percentuale = contesto.Nuove.Any(k => k.Dettaglio is { } d && (d.TipoCalcolo == TipoCalcolo.Percentuale || d.Righe.Any(r => r.Modo == ModoValore.Percentuale)));
+            foreach (var b in calcolate.Keys.Union(vecchie.Keys))
+            {
+                var vecchia = vecchie.GetValueOrDefault(b);
+                var dopo = calcolate.TryGetValue(b, out var y) ? y : (decimal?)null;
+                var spenta = vecchia is not null && (vecchia.EliminataIl is not null || vecchia.Stato == StatoCommissione.Annullata);
+                var prima = vecchia is null || spenta ? (decimal?)null : vecchia.Importo;
+                if (prima is { } p1 && dopo is { } d1 && Math.Round(p1, 2) == Math.Round(d1, 2)) continue;
+                if (prima is null && dopo is null) continue;
+                var (nota, informativa) = vecchia switch
+                {
+                    { EliminataIl: not null } => ("eliminata nel vecchio portale: il motore non la ricrea", true),
+                    { Manuale: true, Stato: StatoCommissione.Annullata } => ("annullata a mano nel vecchio portale: il motore non la tocca (A4)", true),
+                    { Manuale: true } => ("manuale con importo diverso: il motore non la tocca (A4)", true),
+                    { Stato: StatoCommissione.Annullata } => ("annullata nel vecchio portale, il motore nuovo la calcola", false),
+                    null => ("solo nel motore nuovo", false),
+                    _ when dopo is null => ("solo nell'importazione", false),
+                    _ => (percentuale && v.Base != v.Totale ? "percentuale: base senza IVA e spedizione (A3)" : "importo diverso", false),
+                };
+                differenze.Add(new DifferenzaMotore(v.Piattaforma, v.IdEsterno, b, dati.Collaboratori.GetValueOrDefault(b)?.Nome ?? b.ToString(),
+                    vecchia?.Importo, dopo, vecchia?.Stato, nota, informativa));
+            }
+        }
+        return (vendite.Count, differenze, errori);
+    }
+
+    /// <summary>
+    /// Ricalcolo controllato delle commissioni ancora in attesa con le regole nuove (anomalia A3, passo 4.4 del piano). Le
+    /// vendite Stripe rileggono prima la base da Stripe, se è configurato. Senza <paramref name="applica"/> non salva nulla
+    /// e restituisce solo il rapporto con gli importi prima e dopo.
+    /// </summary>
+    public async Task<(List<DifferenzaRicalcolo> Righe, List<string> Errori)> RicalcolaInAttesaAsync(bool applica, CancellationToken ct = default)
+    {
+        var ids = await db.Commissioni.Where(c => c.Stato == StatoCommissione.InAttesa && !c.Manuale && c.EliminataIl == null && c.VenditaId != null)
+            .Select(c => c.VenditaId!.Value).Distinct().ToListAsync(ct);
+        var righe = new List<DifferenzaRicalcolo>();
+        var errori = new List<string>();
+        foreach (var id in ids)
+        {
+            var v = await db.Vendite.FirstAsync(x => x.Id == id, ct);
+            try
+            {
+                if (v.Piattaforma == Piattaforma.Stripe)
+                {
+                    if (!stripe.Configurato) errori.Add($"Stripe {v.IdEsterno}: Stripe non configurato, base non riletta.");
+                    else
+                    {
+                        var oggetto = v.IdEsterno.StartsWith("in_", StringComparison.Ordinal) ? await stripe.FatturaAsync(v.IdEsterno, ct) : await stripe.SessioneAsync(v.IdEsterno, ct);
+                        v.CorreggiBase(v.IdEsterno.StartsWith("in_", StringComparison.Ordinal) ? BaseFattura(oggetto) : BaseSessione(oggetto), Adesso);
+                    }
+                }
+                var nomi = (await DatiAsync(ct)).Collaboratori;
+                var prima = (await db.Commissioni.AsNoTracking().Where(k => k.VenditaId == id).ToListAsync(ct)).ToDictionary(k => k.Id);
+                var contesto = await ContestoAsync(v, ct);
+                MotoreCommissioni.Calcola(contesto);
+                Salva(contesto);
+                foreach (var k in contesto.Commissioni.Concat(contesto.Nuove))
+                {
+                    var p = prima.GetValueOrDefault(k.Id);
+                    if (p is not null && p.Importo == k.Importo && p.Stato == k.Stato) continue;
+                    righe.Add(new DifferenzaRicalcolo(v.Piattaforma, v.IdEsterno, k.Id, k.BeneficiarioId,
+                        nomi.GetValueOrDefault(k.BeneficiarioId)?.Nome ?? k.BeneficiarioId.ToString(), p?.Importo, k.Importo, p?.Stato, k.Stato, k.Motivo));
+                }
+            }
+            catch (Exception ex) when (ex is DomainException or ErroreStripe)
+            {
+                errori.Add($"{v.Piattaforma} {v.IdEsterno}: {ex.Message}");
+            }
+        }
+        if (applica)
+        {
+            registro.Aggiungi("commissioni.ricalcolo_controllato", "commissione", null, dopo: new { Vendite = ids.Count, Modificate = righe.Count });
+            await db.SaveChangesAsync(ct);
+        }
+        else db.ChangeTracker.Clear();
+        return (righe, errori);
     }
 
     /// <summary>Ricalcola una vendita (pulsante della scheda).</summary>

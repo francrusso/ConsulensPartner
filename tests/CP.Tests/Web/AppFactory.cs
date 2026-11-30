@@ -386,6 +386,7 @@ public sealed class StripeFinto : CP.Infrastructure.Pagamenti.IClienteStripe
 public sealed class AnalisiFinta : CP.Infrastructure.Analisi.IAnalisiContratti
 {
     public bool Configurata { get; set; } = true;
+    public string Fornitore => "Analisi di prova";
     public CP.Infrastructure.Analisi.AnalisiContratto Risultato { get; set; } = new(false, [], []);
     public string? UltimoFile { get; private set; }
 

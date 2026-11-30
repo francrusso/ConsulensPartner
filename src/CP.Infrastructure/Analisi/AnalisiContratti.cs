@@ -31,6 +31,8 @@ public sealed class ErroreAnalisi(string messaggio, Exception? causa = null) : E
 public interface IAnalisiContratti
 {
     bool Configurata { get; }
+    /// <summary>Chi legge il contratto, da mostrare allo staff (es. "Kimi (…, via OpenRouter)").</summary>
+    string Fornitore { get; }
     /// <summary>Legge le tabelle economiche del PDF. Lancia <see cref="ErroreAnalisi"/> con un messaggio da mostrare.</summary>
     Task<AnalisiContratto> AnalizzaAsync(byte[] pdf, string nomeFile, CancellationToken ct = default);
 }
@@ -44,6 +46,8 @@ internal sealed class AnalisiContrattiOpenAI(HttpClient http, IOptions<OpzioniOp
     public const int MassimoByte = 20 * 1024 * 1024;
 
     public bool Configurata => opzioni.Value.Configurato;
+
+    public string Fornitore => $"OpenAI ({opzioni.Value.Modello})";
 
     public async Task<AnalisiContratto> AnalizzaAsync(byte[] pdf, string nomeFile, CancellationToken ct = default)
     {
@@ -106,6 +110,9 @@ internal sealed class AnalisiContrattiOpenAI(HttpClient http, IOptions<OpzioniOp
             Analizza esclusivamente le tabelle e le clausole economiche del contratto di partnership allegato.
             Estrai le retrocessioni per prodotto o servizio, distinguendo lead segnalato, cliente diretto, rinnovi e compensi dalla rete subordinata.
             Usa valueMode "percentage" solo quando nel documento compare esplicitamente una percentuale; altrimenti usa "fixed".
+            Quando una retrocessione e una percentuale (per esempio 3%), usa valueMode "percentage" per quella voce e scrivi il numero (3) negli importi: non lasciare null un importo presente nel contratto.
+            Se per lo stesso servizio convivono importi fissi e percentuali, usa la forma degli importi della prima vendita e descrivi l'altra con i suoi valori in warnings.
+            Le note richiamate da asterischi o rimandi (per esempio 3%***) vanno lette e riassunte in evidence.
             Per i servizi contabili con fatturazione mensile, trimestrale e annuale restituisci una sola riga per piano usando come importo fisso la base annuale. Il portale calcolera automaticamente le altre fatturazioni.
             Mantieni in planLabel il piano riconosciuto, per esempio Start/Easy, Plus/Pro, Premium/Business. Se non esiste un piano usa una stringa vuota.
             Non inventare importi. Usa null quando il dato non e presente. Non interpretare prezzi al cliente come retrocessioni.

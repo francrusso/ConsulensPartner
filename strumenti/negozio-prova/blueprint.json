@@ -1,0 +1,26 @@
+{
+  "$schema": "https://playground.wordpress.net/blueprint-schema.json",
+  "landingPage": "/wp-admin/edit.php?post_type=product",
+  "preferredVersions": { "php": "8.3", "wp": "latest" },
+  "features": { "networking": true },
+  "constants": { "WP_ENVIRONMENT_TYPE": "local" },
+  "steps": [
+    { "step": "login", "username": "admin", "password": "password" },
+    { "step": "installPlugin", "pluginData": { "resource": "wordpress.org/plugins", "slug": "woocommerce" }, "options": { "activate": true } },
+    { "step": "wp-cli", "command": "wp option update permalink_structure /%postname%/" },
+    { "step": "wp-cli", "command": "wp option update woocommerce_currency EUR" },
+    { "step": "wp-cli", "command": "wp option update woocommerce_default_country IT" },
+    { "step": "wp-cli", "command": "wp option update woocommerce_calc_taxes yes" },
+    { "step": "wp-cli", "command": "wp option update woocommerce_prices_include_tax no" },
+    { "step": "wp-cli", "command": "wp option update woocommerce_enable_guest_checkout yes" },
+    { "step": "wp-cli", "command": "wp option update woocommerce_enable_signup_and_login_from_checkout yes" },
+    { "step": "wp-cli", "command": "wp wc tax create --country=IT --rate=22 --name=IVA --user=admin" },
+    { "step": "wp-cli", "command": "wp wc payment_gateway update cod --enabled=true --user=admin" },
+    { "step": "wp-cli", "command": "wp wc product create --name='Prova Revolut forfettario' --type=simple --virtual=true --regular_price=0 --sku=PROVA-FORF --user=admin" },
+    { "step": "wp-cli", "command": "wp wc product create --name='Prova Revolut semplificato' --type=simple --virtual=true --regular_price=0 --sku=PROVA-SEMP --user=admin" },
+    { "step": "wp-cli", "command": "wp wc product create --name='Prova Revolut ordinario' --type=simple --virtual=true --regular_price=0 --sku=PROVA-ORD --user=admin" },
+    { "step": "wp-cli", "command": "wp wc product create --name='Tenuta contabile forfettaria annuale' --type=simple --virtual=true --regular_price=300 --sku=CONT-FORF --user=admin" },
+    { "step": "wp-cli", "command": "wp wc product create --name='Apertura partita IVA' --type=simple --virtual=true --regular_price=50 --sku=APERTURA --user=admin" },
+    { "step": "wp-cli", "command": "wp wc product create --name='Dichiarazione dei redditi' --type=simple --virtual=true --regular_price=120 --sku=REDDITI --user=admin" }
+  ]
+}

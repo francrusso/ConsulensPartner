@@ -388,6 +388,8 @@ download dei materiali, PDF del contratto, rete); le liste dello staff hanno pag
 
 ## 6. WordPress: cosa resta in PHP
 
+> **Superato il 30/11/2026**: non resta PHP scritto da noi. Le tabelle qui sotto restano come inventario di quello che i plugin fanno oggi; dove va ognuna di queste funzioni senza PHP è in `docs/senza-php.md`.
+
 Lo schema da seguire è quello già usato da ConsulensNew per il plugin delle licenze: **il plugin fa da interfaccia,
 la decisione sta nell'API .NET**. Qui però una parte deve restare nel PHP, perché agisce dentro il checkout.
 
@@ -413,7 +415,7 @@ la decisione sta nell'API .NET**. Qui però una parte deve restare nel PHP, perc
 | Creazione dei 4 webhook (`order.created/updated`, `coupon.created/updated`) | `woocommerce-connector/webhooks.php:2-23` | il portale li crea con `POST /wc/v3/webhooks`, intestati a un utente tecnico (oggi sono legati all'admin che li ha configurati) |
 | Stato per campagna, lotto e codice, revisioni, override, lock | `woocommerce-partner-campaigns/management.php` | il portale calcola lo stato effettivo di ogni codice e lo invia già pronto con un solo endpoint di aggiornamento |
 | Tag ActiveCampaign "Revolut" con i tentativi | `customer-tags.php:16-87` | il portale ha già le credenziali ActiveCampaign |
-| Logica del questionario Revolut (AJAX pubblico) | `landing-questionnaire.php:3-30` | da decidere (decisione 8): il portale ha digest e stato dei codici e può costruire l'URL di checkout |
+| Logica del questionario Revolut (AJAX pubblico) | `landing-questionnaire.php:3-30` | decisione 8: script nella landing e servizio pubblico del portale, che ha digest e stato dei codici e costruisce l'URL di checkout |
 | Pagina "Connessione portale" con URL e segreto | `woocommerce-connector/settings.php` | resta solo la modalità del motore (diagnostica, test, operativa) |
 
 ### Si elimina
@@ -487,7 +489,7 @@ usa una volta sola, su un database vuoto.
 | `private_files` (base64 in una colonna di testo) | file nell'archivio su disco, con la stessa chiave | si controlla che il contenuto abbia la firma attesa (PDF, immagini, Office, zip) e se ne registra l'hash SHA-256 |
 | `partner_campaigns`, `partner_code_batches`, `partner_campaign_codes`, `partner_code_deliveries`, `partner_campaign_operations` | tabelle con lo stesso contenuto | `raw_code` (il codice in chiaro) viene cifrato con Data Protection all'importazione |
 | `audit_logs` | tutto | |
-| `webhook_events` | facoltativo, ultimi mesi | solo per diagnostica |
+| `webhook_events` | non si importa (deciso il 30/11/2026) | solo diagnostica: gli eventi elaborati hanno già il contenuto svuotato |
 
 **Controlli dopo l'importazione**, stampati dal comando e salvati in un rapporto:
 
@@ -503,6 +505,8 @@ usa una volta sola, su un database vuoto.
 **Per ora si lavora solo in locale** (decisione 1): le fasi 1-7 non richiedono server. Ogni fase finisce con i test
 verdi e una prova dell'app in locale. Le dimensioni sono relative (S, M, L).
 
+**Ordine deciso il 30/11/2026:** la produzione viene per ultima. Dopo la fase 7 si prepara la fase 10 (niente PHP nostro, `docs/senza-php.md`), che però si installa comunque dopo il passaggio; poi le fasi 8, 9 e 11 (server, passaggio, dismissione), quando ci sarà il server.
+
 | Fase | Contenuto | Dimensione |
 |---|---|---|
 | 0. Decisioni | prese le principali (paragrafo 10); restano il questionario Revolut e le anomalie A1-B2 del paragrafo 5 | S |
@@ -512,10 +516,10 @@ verdi e una prova dell'app in locale. Le dimensioni sono relative (S, M, L).
 | 4. Motore commissioni **(fatta il 30/11/2026)** | motore in `CP.Domain/Vendite` come funzione pura (`MotoreCommissioni`), porting riga per riga di `sales.ts` con le correzioni decise: A1 (i rimborsi Stripe sono un dato della vendita che la sincronizzazione non tocca), A2 (ordine in sospeso: commissioni sospese, riprendono senza riapprovare; escluse da approvazioni, pagamenti e mensili), A3 (percentuale sul totale di riga senza IVA e spedizione, anche Stripe), A4 (le corrette a mano non si toccano), A6 (la sincronizzazione prende anche i rinnovi ereditati e tiene un elenco di vendite da riprovare), A7 (lead dal tipo del coupon); decorrenze e anniversari degli abbonamenti, regole per prodotto con fatturazione automatica, rete, riattribuzione, rettifiche delle pagate una sola volta per evento; vendite registrate da webhook e sincronizzazione (una vendita si salva insieme alle sue commissioni: se il calcolo fallisce non si salva nulla e l'errore resta sull'evento o tra le vendite da riprovare); ricalcoli automatici quando cambiano coupon, contratti (anche rinnovo tacito ed eliminazione), regole e superiori, più il ricalcolo storico di un coupon; pagine Vendite, Commissioni (approvazione e pagamento in blocco, manuali, eliminazione), Attribuzione abbonamenti in due passi, pagamenti mensili con anteprima; avvisi B1 con numero e totale delle commissioni che si annulleranno; `Motore:Sospeso` per il passaggio. Restano per la fase 7: il confronto riga per riga con il motore attuale sui dati importati e il ricalcolo controllato A3 delle commissioni in attesa (rapporto, poi applicazione) | L |
 | 5. Campagne partner **(fatta il 30/11/2026)** | campagne Revolut con il protocollo del plugin attuale 0.6.16 (`wc/v3/consulens-campaigns/…`: `capabilities`, `batches`, `batches/{id}`, `manage`, `codes/{id}/activate` e `revoke`); lotti fino a 500 codici per piano (`REV-S/L/P/M/U` + 6 caratteri, decisione 6), unici anche tra lotti, testo cifrato con Data Protection e mai nel registro, a WooCommerce solo le impronte SHA-256; coda delle modifiche (attiva, disattiva, elimina, ripristina, modifica) con revisione, una sola in attesa per campagna (indice univoco al posto dell'advisory lock), conferma di WooCommerce prima di valere, riprova idempotente, rifiuti definitivi su 400/409/422; consegne con quantità per piano generate e sincronizzate a blocchi da 500, interrompibili e riprendibili, CSV per Revolut; utilizzi letti dal plugin (prove, clienti, piani) salvati in colonne; prove e acquisti con filtri e paginazione (A10) ed esportazione inglese; recupero dei vecchi codici da CSV tutto-o-niente. Sempre il 30/11/2026, con il nuovo accordo con Revolut (decisione 7), tolti il report dei crediti, la colonna del credito e la scelta del beneficio | M |
 | 6. Portale partner **(fatta il 30/11/2026)** | il partner entra dalla home nel proprio portale (`/Portale`) con le sezioni abilitate sul profilo, controllate sul server anche per i download (A9): cruscotto con coupon da copiare, link di tracciamento, totali e retrocessioni dirette solo approvate o pagate, mai quelle sospese (A2) né i calcoli interni, nome del cliente solo per le proprie vendite; rete con collaboratori collegati, conversioni e movimenti di rete; lead con il modulo di segnalazione (coupon lead del partner, servizi presi dalle righe della regola più "Altro / da definire", note interne non visibili) e l'elenco delle segnalazioni inviate; listino servizi dal catalogo WooCommerce con prezzo, SKU, link alla pagina del prodotto e prezzo con lo sconto del coupon clienti (prodotti esclusi segnalati); materiali con ricerca e categorie; contratto con dati, rinnovi, PDF firmato e condizioni economiche per prodotto e fatturazione. Elenchi paginati (A10). Il partner senza collaboratore collegato vede "Profilo non collegato"; senza cruscotto va alla prima sezione abilitata. Il super amministratore apre l'anteprima del portale dalla scheda del collaboratore (`/Portale?collaboratore=…`, con banner; una segnalazione inviata dall'anteprima va al partner, mentre il registro attività riporta l'amministratore); lo staff non ha l'anteprima | M |
-| 7. Esportazione e importazione | script di esportazione, comando di importazione con prova a vuoto e controlli; prove ripetute in locale su esportazioni vere | M |
+| 7. Esportazione e importazione **(strumenti pronti il 30/11/2026; mancano le prove su un'esportazione vera)** | esportazione in `strumenti/esporta-portale` (`esporta.mjs` con il driver del vecchio portale, oppure `esporta.sql` con psql): 18 tabelle in CSV più `conteggi.csv`, solo letture in una transazione READ ONLY con una sola fotografia; non si esportano `sessions`, `integration_sync_state` e `webhook_events`. Comandi dell'app (`dotnet run --project src/CP.Web -- …`): `importa <cartella> --prova` (rapporto con righe attese, lette, importabili e scartate, motivi e avvisi, senza toccare il database), `importa <cartella>` (solo su database vuoto e senza scarti: file nell'archivio con firma e SHA-256, tutto il resto in una transazione, utenti con l'hash bcrypt riscritto al primo accesso, codici Revolut cifrati; poi ricontrolla righe, somme delle commissioni per beneficiario, mese e stato e file), `confronta-motore` (ricalcolo in sola lettura di tutte le vendite confrontato con le commissioni importate, in CSV) e `ricalcola-in-attesa [--applica]` (ricalcolo controllato A3 con importi prima e dopo; per Stripe rilegge la base senza IVA, che il vecchio portale non salvava). Istruzioni in `strumenti/esporta-portale/README.md`. Prima prova su un'esportazione vera (30/11/2026): 902 righe in 18 tabelle, tutte convertibili tranne un file; importazione su un database di prova con tutti i controlli a posto (righe, 1.453,63 € di commissioni per beneficiario, mese e stato, file); confronto col motore su 54 vendite con **0 differenze da spiegare** e 17 informative su commissioni manuali o eliminate che il motore non tocca (A4); nessuna commissione in attesa, quindi il ricalcolo A3 oggi non cambia nulla. Il contratto PART-2026-6 aveva un PDF firmato digitalmente (`.p7m`, CAdES) caricato come `.pdf`: dal 30/11/2026 i contratti accettano anche i `.p7m` (caricamento, download come `.pdf.p7m`, analisi del PDF contenuto, importazione), con la prova a vuoto ora senza scarti. Aperto: i PDF di PART-2025-3, PART-2026-19 e PART-2026-20 non sono nel database né nella cartella `storage` locale (forse nella cartella `storage/contracts` del server) | M |
 | 8. Server di produzione | IIS e SQL Server come ConsulensNew, archivio su disco fuori dal sito, segreti nelle variabili d'ambiente, HTTPS; pool dell'applicazione sempre attivo, perché i servizi in background (pagamenti mensili, rinnovi, coda webhook) si fermano se IIS spegne l'app per inattività | S |
 | 9. Passaggio | il giorno del passaggio (paragrafo 9) | S |
-| 10. Plugin ridotto | `consulens-partner-adapter` dai due plugin, test PHP aggiornati, dismissione del CCM; dopo il passaggio, con un rilascio a parte | M |
+| 10. Niente PHP nostro | decisione del 30/11/2026: al posto del plugin ridotto, nel negozio restano WooCommerce, WooCommerce Subscriptions e un solo plugin nostro di 54 righe per lo sconto per prodotto, e il portale fa tutto il resto via API (coupon e codici Revolut nativi, rinnovi corretti dal portale, webhook creati e filtrati dal portale, questionario nella landing); disattivazione dei due plugin nostri e del CCM, dopo il passaggio. Progetto e sotto-fasi in `docs/senza-php.md` | L |
 | 11. Dismissione | vecchio portale spento con il database conservato per qualche settimana, backup finale, rotazione di tutte le chiavi (WooCommerce, Stripe, SMTP, ActiveCampaign, OpenAI), chiusura del progetto Node su SiteGround | S |
 
 ## 9. Come si verifica che le commissioni tornino
@@ -551,7 +555,7 @@ Prese il 27/11/2026:
 
 1. **Hosting e database**: come ConsulensNew, IIS su server Windows con SQL Server, ma più avanti. Per ora solo in
    locale, su SQLite.
-2. **Plugin PHP**: un solo plugin ridotto, `consulens-partner-adapter`, con un rilascio successivo al passaggio.
+2. **Plugin PHP**: un solo plugin ridotto, `consulens-partner-adapter`, con un rilascio successivo al passaggio. **Cambiata il 30/11/2026**: niente plugin ridotto; il portale fa tutto con le API di WooCommerce e resta un solo plugin nostro di 54 righe per lo sconto diverso per prodotto in un unico codice (`docs/senza-php.md`, `wordpress/`).
 3. **Passaggio**: in un colpo solo, con esportazione CSV dal vecchio portale e importazione in ConsulensPartner.
 4. **Repository**: GitHub personale, come ConsulensHr, ramo `main`.
 5. **Anomalie** (paragrafo 5): si correggono A1, A2, A3, A4, A6, A7, A8, A9 e A10; restano come oggi A5 e B1; B2 non
@@ -559,6 +563,8 @@ Prese il 27/11/2026:
 6. **Codici delle campagne**: 7 caratteri casuali per i lotti nuovi (`REV-SK7M2QX4`), con limite sull'edge. Precisazione
    del 30/11/2026: il plugin attuale (0.6.16, `storage.php:85`) accetta solo 6 caratteri, quindi fino al plugin ridotto
    della fase 10 il portale genera codici da 6 (`Campagne:LunghezzaCodici` = 6) e passa a 7 quando il plugin li accetta.
+   Aggiornamento del 30/11/2026: senza PHP nostro i codici diventano coupon nativi senza limite ai tentativi, quindi i lotti
+   nuovi avranno 10 caratteri casuali (`docs/senza-php.md`).
 
 Presa il 30/11/2026:
 
@@ -568,12 +574,15 @@ Presa il 30/11/2026:
    beneficio dei lotti e dei codici (la fascia base/premium si ricava dal piano solo perché il plugin 0.6.16 la richiede).
    Si annullano anche i crediti già maturati con l'offerta precedente, cioè con l'apertura pagata 50 €: con rate da 36 €
    imponibili il cliente non avrà più 36 € di sconto sulla prima rata e 14 € sulla seconda, ma pagherà 36 € + 36 €. Il
-   plugin ridotto della fase 10 non avrà `credit.php`; **fino ad allora il plugin 0.6.16 continua a scalarli dai rinnovi**.
+   fase 10 disattiva i plugin nostri, credito compreso (`docs/senza-php.md`); **fino ad allora il plugin 0.6.16 continua a scalarli dai rinnovi**.
 
-Ancora aperte:
+8. **Questionario Revolut** (30/11/2026): passa al portale. La landing incorpora un piccolo script che chiede al portale
+   di verificare il codice e di costruire il link al checkout; nel negozio non restano shortcode né widget
+   Elementor. Conseguenze accettate: la landing dipende dal portale acceso e il portale espone un servizio pubblico
+   protetto (limiti per indirizzo, CORS solo dal dominio della landing).
 
-8. **Questionario Revolut**: resta in WordPress (shortcode ed Elementor) o passa al portale con un piccolo script
-   incorporato nella landing.
+Ancora aperta:
+
 9. **Server di produzione**: gli stessi server di ConsulensNew (.20/.21) o uno dedicato. Si decide alla fase 8.
 
 ## 11. Cosa non portiamo

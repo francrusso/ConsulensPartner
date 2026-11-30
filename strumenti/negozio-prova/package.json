@@ -1,0 +1,13 @@
+{
+  "name": "consulens-negozio-prova",
+  "private": true,
+  "description": "Negozio WooCommerce locale per provare il portale senza PHP nostro (WordPress Playground, nessun PHP da installare).",
+  "type": "module",
+  "scripts": {
+    "crea": "wp-playground-cli server --blueprint=blueprint.json --port=9400 --mount-before-install=./dati:/wordpress --login",
+    "avvia": "wp-playground-cli server --port=9400 --mount-before-install=./dati:/wordpress --mount=../../wordpress/consulens-sconti-prodotto:/wordpress/wp-content/plugins/consulens-sconti-prodotto --wordpress-install-mode=do-not-attempt-installing --define WP_ENVIRONMENT_TYPE local"
+  },
+  "devDependencies": {
+    "@wp-playground/cli": "3.1.64"
+  }
+}

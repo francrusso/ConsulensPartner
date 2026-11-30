@@ -125,13 +125,17 @@ public sealed class ServizioContratti(AppDbContext db, IArchivioDocumenti archiv
         c.ControllaAttivazione(collaboratore.Attivo, regolaAttiva, altri);
     }
 
+    /// <summary>Un PDF, oppure un PDF firmato digitalmente (.p7m, CAdES) che si conserva così com'è.</summary>
     private async Task<string> SalvaPdfAsync(PdfCaricato pdf)
     {
-        if (!string.Equals(Path.GetExtension(pdf.Nome), ".pdf", StringComparison.OrdinalIgnoreCase))
-            throw new DomainException("Il contratto firmato deve essere un PDF.");
-        if (pdf.Contenuto.LongLength > DimensioneMassimaPdf) throw new DomainException("Il PDF firmato non può superare 20 MB.");
-        if (!FormatiMateriale.FirmaPdf(pdf.Contenuto)) throw new DomainException("Il file caricato non è un PDF valido.");
-        var chiave = ChiaviArchivio.Nuova("contratti", ".pdf");
+        var estensione = Path.GetExtension(pdf.Nome).ToLowerInvariant();
+        if (estensione is not (".pdf" or DocumentiFirmati.EstensioneP7m))
+            throw new DomainException("Il contratto firmato deve essere un PDF o un PDF firmato digitalmente (.p7m).");
+        if (pdf.Contenuto.LongLength > DimensioneMassimaPdf) throw new DomainException("Il contratto firmato non può superare 20 MB.");
+        if (estensione == ".pdf" && !FormatiMateriale.FirmaPdf(pdf.Contenuto)) throw new DomainException("Il file caricato non è un PDF valido.");
+        if (estensione == DocumentiFirmati.EstensioneP7m && DocumentiFirmati.PdfDaP7m(pdf.Contenuto) is null)
+            throw new DomainException("Il file .p7m non è un PDF firmato digitalmente valido.");
+        var chiave = ChiaviArchivio.Nuova("contratti", estensione);
         await using var flusso = new MemoryStream(pdf.Contenuto);
         await archivio.SalvaAsync(chiave, flusso);
         return chiave;

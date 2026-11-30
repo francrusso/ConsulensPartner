@@ -1,4 +1,5 @@
 @model RegolaViewModel
+@inject CP.Infrastructure.Analisi.IAnalisiContratti Analisi
 @using CP.Domain.RegoleEconomiche
 @using System.Globalization
 @{
@@ -34,6 +35,37 @@
         {
             <ul class="alert alert-warning small mb-2 ps-4">@foreach (var a in esito.Avvisi) { <li>@a</li> }</ul>
         }
+        @if (esito.Voci.Count > 0)
+        {
+            string V(decimal? x, CP.Domain.RegoleEconomiche.ModoValore modo) => x is { } n
+                ? modo == CP.Domain.RegoleEconomiche.ModoValore.Percentuale ? $"{n.ToString("0.##", it)}%" : n.ToString("C", it) : "—";
+            <h3 class="h6 mt-2 mb-1">Retrocessioni lette nel contratto</h3>
+            <div class="table-responsive mb-2">
+                <table class="table table-sm mb-0 align-middle small">
+                    <thead>
+                        <tr>
+                            <th scope="col">Servizio</th><th scope="col" class="text-end">Cliente diretto</th><th scope="col" class="text-end">Lead</th>
+                            <th scope="col" class="text-end">Rinnovo diretto</th><th scope="col" class="text-end">Rinnovo lead</th>
+                            <th scope="col" class="text-end">Rete diretto</th><th scope="col" class="text-end">Rete lead</th>
+                            <th scope="col">Affidabilità</th><th scope="col">Testo del contratto</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var v in esito.Voci)
+                        {
+                            <tr>
+                                <td><strong>@EspansioneAnalisi.NomeServizio(v)</strong></td>
+                                <td class="text-end">@V(v.Diretto, v.Modo)</td><td class="text-end">@V(v.Lead, v.Modo)</td>
+                                <td class="text-end">@V(v.RinnovoDiretto, v.Modo)</td><td class="text-end">@V(v.RinnovoLead, v.Modo)</td>
+                                <td class="text-end">@V(v.ReteDiretto, v.Modo)</td><td class="text-end">@V(v.ReteLead, v.Modo)</td>
+                                <td>@((v.Affidabilita * 100).ToString("0", it))%</td>
+                                <td class="text-pre-wrap">@v.Evidenza</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
         @if (esito.Righe.Count > 0)
         {
             <details>
@@ -55,15 +87,15 @@
 }
 else if (nuova && Model.AnalisiDisponibile)
 {
-    <form asp-action="Analizza" method="post" enctype="multipart/form-data" class="card radius-15 p-3 p-md-4 mb-3">
+    <form asp-action="Analizza" method="post" enctype="multipart/form-data" class="card radius-15 p-3 p-md-4 mb-3" data-attesa="Lettura del contratto in corso: di solito meno di un minuto, con una scansione anche 2-3 minuti. Non chiudere la pagina.">
         @if (Model.Ritorno is not null) { <input type="hidden" name="ritorno" value="@Model.Ritorno" /> }
         <h2 class="h6 mb-1"><i class="ri-sparkling-line" aria-hidden="true"></i> Compila dal PDF del contratto</h2>
-        <p class="small text-body-secondary mb-2">Le tabelle economiche del contratto vengono lette con l'intelligenza artificiale (OpenAI) e diventano una regola per prodotto da controllare. Il PDF non viene conservato.</p>
+        <p class="small text-body-secondary mb-2">Le tabelle economiche del contratto vengono lette con l'intelligenza artificiale (@Analisi.Fornitore) e diventano una regola per prodotto da controllare. Il servizio di analisi riceve il contenuto del contratto; il portale non conserva il file.</p>
         <div class="row g-2 align-items-end">
-            <div class="col-md-8"><input type="file" name="pdf" accept="application/pdf,.pdf" class="form-control" aria-label="PDF del contratto" required /></div>
+            <div class="col-md-8"><input type="file" name="pdf" accept="application/pdf,.pdf,.p7m" class="form-control" aria-label="PDF del contratto" required /></div>
             <div class="col-md-4"><button type="submit" class="btn btn-outline-primary w-100">Analizza il PDF</button></div>
         </div>
-        <p class="small text-body-secondary mt-1 mb-0">Solo PDF, al massimo 20 MB. L'analisi può richiedere un paio di minuti.</p>
+        <p class="small text-body-secondary mt-1 mb-0">PDF o PDF firmato digitalmente (.p7m) con il testo selezionabile, al massimo 20 MB. L'analisi può richiedere un paio di minuti.</p>
     </form>
 }
 

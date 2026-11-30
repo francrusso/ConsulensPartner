@@ -56,7 +56,7 @@ public static partial class CodiciCampagna
 
     /// <summary>
     /// Genera codici diversi tra loro e la cui impronta non è in <paramref name="occupata"/>. <paramref name="lunghezza"/>:
-    /// 6 finché il plugin 0.6.16 accetta solo quelli, 7 con il plugin ridotto (decisione 6 del piano).
+    /// 6 finché il plugin 0.6.16 accetta solo quelli; senza PHP nostro (fase 10) diventeranno coupon nativi da 10 caratteri.
     /// </summary>
     public static List<CodiceGenerato> Genera(PianoRevolut piano, int quantita, Func<string, bool> occupata, int lunghezza)
     {

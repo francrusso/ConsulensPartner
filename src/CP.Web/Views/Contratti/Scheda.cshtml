@@ -100,14 +100,14 @@
             <h2 class="h6 mt-4 mb-2">PDF firmato</h2>
             @if (Model.HaPdf)
             {
-                <p class="mb-2"><a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@Model.Id"><i class="ri-file-pdf-2-line" aria-hidden="true"></i> Scarica il PDF firmato</a></p>
+                <p class="mb-2"><a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@Model.Id"><i class="ri-file-pdf-2-line" aria-hidden="true"></i> Scarica il contratto firmato</a>@if (Model.FirmatoDigitalmente) { <span class="small text-body-secondary"> (firmato digitalmente, .p7m)</span> }</p>
                 <div class="form-check mb-2">
                     <input class="form-check-input" type="checkbox" id="RimuoviPdf" name="RimuoviPdf" value="true" />
-                    <label class="form-check-label" for="RimuoviPdf">Rimuovi il PDF</label>
+                    <label class="form-check-label" for="RimuoviPdf">Rimuovi il contratto firmato</label>
                 </div>
             }
-            <input type="file" name="pdf" accept="application/pdf,.pdf" class="form-control" aria-label="@(Model.HaPdf ? "Sostituisci il PDF firmato" : "Carica il PDF firmato")" />
-            <p class="small text-body-secondary mt-1 mb-0">Solo PDF, al massimo 20 MB.@(Model.HaPdf ? " Un file nuovo sostituisce quello attuale." : "")</p>
+            <input type="file" name="pdf" accept="application/pdf,.pdf,.p7m" class="form-control" aria-label="@(Model.HaPdf ? "Sostituisci il contratto firmato" : "Carica il contratto firmato")" />
+            <p class="small text-body-secondary mt-1 mb-0">PDF o PDF firmato digitalmente (.p7m), al massimo 20 MB.@(Model.HaPdf ? " Un file nuovo sostituisce quello attuale." : "")</p>
 
             <div class="d-flex justify-content-end gap-2 mt-4">
                 <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
@@ -122,12 +122,12 @@
             @if (Model.HaPdf && Analisi.Configurata)
             {
                 <section class="card radius-15 p-3 p-md-4">
-                    <h2 class="h6 mb-2">Regola dal PDF firmato</h2>
-                    <p class="small text-body-secondary mb-2">Legge le tabelle economiche del PDF con l'intelligenza artificiale e propone una regola per prodotto da controllare prima di crearla.</p>
-                    <form asp-controller="RegoleEconomiche" asp-action="Analizza" method="post">
+                    <h2 class="h6 mb-2">Retrocessioni dal contratto firmato</h2>
+                    <p class="small text-body-secondary mb-2">L'intelligenza artificiale (@Analisi.Fornitore) legge le tabelle economiche del contratto e propone le retrocessioni come regola per prodotto, da controllare prima di crearla. Il servizio di analisi riceve il testo del contratto.</p>
+                    <form asp-controller="RegoleEconomiche" asp-action="Analizza" method="post" data-attesa="Lettura del contratto in corso: di solito meno di un minuto, con una scansione anche 2-3 minuti. Non chiudere la pagina.">
                         <input type="hidden" name="contrattoId" value="@Model.Id" />
                         <input type="hidden" name="ritorno" value="@ritorno" />
-                        <button type="submit" class="btn btn-outline-primary"><i class="ri-sparkling-line" aria-hidden="true"></i> Analizza il PDF</button>
+                        <button type="submit" class="btn btn-outline-primary"><i class="ri-sparkling-line" aria-hidden="true"></i> Analizza il contratto</button>
                     </form>
                 </section>
             }

@@ -366,6 +366,14 @@ public sealed class OperazioneCampagna : Entity
     public void Incerta(string errore, DateTime adesso) { UltimoErrore = Corto(errore); AggiornatoIl = adesso; }
 
     private static string Corto(string t) => t.Length > 1000 ? t[..1000] : t;
+
+    /// <summary>Operazione importata dal vecchio portale (<c>partner_campaign_operations</c>), con il suo Id e il suo esito.</summary>
+    public static OperazioneCampagna Importata(Guid id, Guid campagnaId, Guid oggettoId, AmbitoCampagna ambito, AzioneCampagna azione,
+        Modifica valori, StatoOperazione stato, string? ultimoErrore, DateTime creatoIl, DateTime aggiornatoIl) => new()
+    {
+        Id = id, CampagnaId = campagnaId, OggettoId = oggettoId, Ambito = ambito, Azione = azione, Valori = valori, Stato = stato,
+        UltimoErrore = ultimoErrore is null ? null : Corto(ultimoErrore), CreatoIl = creatoIl, AggiornatoIl = aggiornatoIl,
+    };
 }
 
 public static class NomiCampagne

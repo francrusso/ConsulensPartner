@@ -1,3 +1,4 @@
+using System.Text;
 using System.Net;
 using System.Text.RegularExpressions;
 using CP.Domain.Accessi;
@@ -145,6 +146,62 @@ public sealed partial class AnagraficheWebTests : IDisposable
             new("Nome", "partner PRODOTTI"), new("Tipo", "Percentuale"), new("Valore", "10"), new("Attiva", "true"),
         ]);
         Assert.Contains("Esiste già una regola economica con questo nome", await r.Testo());
+    }
+
+    /// <summary>Un PDF firmato digitalmente in formato CAdES (.p7m), con un certificato di prova.</summary>
+    internal static byte[] P7m(byte[] pdf)
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var richiesta = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Firma di prova", rsa,
+            System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var certificato = richiesta.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var busta = new System.Security.Cryptography.Pkcs.SignedCms(new System.Security.Cryptography.Pkcs.ContentInfo(pdf), detached: false);
+        busta.ComputeSignature(new System.Security.Cryptography.Pkcs.CmsSigner(certificato));
+        return busta.Encode();
+    }
+
+    [Fact]
+    public void Un_p7m_si_riconosce_dal_PDF_firmato_che_contiene_anche_in_Base64()
+    {
+        var p7m = P7m(Pdf);
+        Assert.Equal(Pdf, DocumentiFirmati.PdfDaP7m(p7m));
+        var base64 = Encoding.ASCII.GetBytes($"-----BEGIN PKCS7-----\n{Convert.ToBase64String(p7m, Base64FormattingOptions.InsertLineBreaks)}\n-----END PKCS7-----\n");
+        Assert.Equal(Pdf, DocumentiFirmati.PdfDaP7m(base64));
+        Assert.Null(DocumentiFirmati.PdfDaP7m(Pdf));
+        Assert.Null(DocumentiFirmati.PdfDaP7m(P7m("non sono un pdf"u8.ToArray())));
+        Assert.Same(Pdf, DocumentiFirmati.PdfLeggibile(Pdf));
+        Assert.Equal(Pdf, DocumentiFirmati.PdfLeggibile(p7m));
+    }
+
+    [Fact]
+    public async Task Un_contratto_firmato_digitalmente_si_carica_e_si_scarica_come_p7m()
+    {
+        var mario = await Collaboratore("Mario Rossi");
+        var regola = await Regola();
+        var staff = await Staff(PermessoStaff.Contratti);
+        var campi = new List<KeyValuePair<string, string>>
+        {
+            new("CollaboratoreId", mario.Id.ToString()), new("Numero", "part-2026-011"), new("Tipo", "Partnership"),
+            new("Stato", "FirmatoAttivo"), new("RegolaEconomicaId", regola.ToString()), new("DecorrenzaIl", "2026-01-01"),
+        };
+        var r = await staff.InviaFormConFile("/Contratti/Nuovo", "/Contratti/Nuovo", [.. campi], "pdf", "contratto.pdf.p7m", "%PDF finto ma .p7m"u8.ToArray());
+        Assert.Contains("non è un PDF firmato digitalmente valido", await r.Testo());
+
+        var p7m = P7m(Pdf);
+        r = await staff.InviaFormConFile("/Contratti/Nuovo", "/Contratti/Nuovo", [.. campi], "pdf", "contratto.pdf.p7m", p7m);
+        Assert.Contains("Contratto PART-2026-011 creato", await r.Testo());
+        var contratto = await _app.ConDb(db => db.Contratti.SingleAsync());
+        Assert.EndsWith(".p7m", contratto.FileFirmato);
+        var scheda = await (await staff.GetAsync($"/Contratti/Modifica/{contratto.Id}")).Testo();
+        Assert.Contains("firmato digitalmente, .p7m", scheda);
+        // La lettura con l'AI dura: il modulo mostra l'attesa e blocca i doppi invii.
+        Assert.Contains("data-attesa=\"Lettura del contratto in corso", scheda);
+        Assert.Contains("/js/attesa.js", scheda);
+
+        var scaricato = await staff.GetAsync($"/Documenti/Contratto/{contratto.Id}");
+        Assert.Equal(p7m, await scaricato.Content.ReadAsByteArrayAsync());
+        Assert.Equal("application/pkcs7-mime", scaricato.Content.Headers.ContentType!.MediaType);
+        Assert.Contains("PART-2026-011-firmato.pdf.p7m", scaricato.Content.Headers.ContentDisposition!.ToString());
     }
 
     [Fact]

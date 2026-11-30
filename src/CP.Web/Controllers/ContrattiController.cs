@@ -66,6 +66,7 @@ public sealed class SchedaContrattoViewModel
     /// <summary>Regole attive, più quella del contratto anche se disattivata (per non perderla di vista).</summary>
     public required List<(Guid Id, string Nome, bool Attiva)> Regole { get; init; }
     public bool HaPdf { get; init; }
+    public bool FirmatoDigitalmente { get; init; }
     public StatoContratto? StatoEffettivo { get; init; }
     public List<RinnovoContratto> Storico { get; init; } = [];
     /// <summary>Commissioni in attesa del suo periodo che l'eliminazione annullerebbe (B1).</summary>
@@ -176,7 +177,7 @@ public sealed class ContrattiController(AppDbContext db, ServizioContratti servi
         var collaboratori = await db.Collaboratori.AsNoTracking().OrderBy(x => x.Nome).Select(x => new { x.Id, x.Nome, x.Attivo }).ToListAsync();
         return new SchedaContrattoViewModel
         {
-            Id = c?.Id, Form = form, HaPdf = c?.FileFirmato is not null,
+            Id = c?.Id, Form = form, HaPdf = c?.FileFirmato is not null, FirmatoDigitalmente = DocumentiFirmati.FirmatoDigitalmente(c?.FileFirmato),
             StatoEffettivo = c?.StatoEffettivo(orologio.GetUtcNow().UtcDateTime),
             Storico = c?.StoricoRinnovi.OrderByDescending(r => r.RinnovatoIl).ToList() ?? [],
             Regole = regole.Select(r => (r.Id, r.Nome, r.Attiva)).ToList(),

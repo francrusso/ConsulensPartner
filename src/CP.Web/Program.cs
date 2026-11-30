@@ -5,6 +5,7 @@ using CP.Domain.Accessi;
 using CP.Infrastructure;
 using CP.Infrastructure.Identity;
 using CP.Infrastructure.Persistence;
+using CP.Web.Importazione;
 using CP.Web.Infrastruttura;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -12,7 +13,10 @@ using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.Extensions.WebEncoders;
 
-var builder = WebApplication.CreateBuilder(args);
+// I comandi del passaggio dal vecchio portale (importa, confronta-motore, ricalcola-in-attesa) usano i servizi dell'app
+// ma non avviano il sito: i loro argomenti non vanno alla configurazione.
+var comando = ComandiPassaggio.Riconosce(args);
+var builder = WebApplication.CreateBuilder(comando ? [] : args);
 
 // Contratti firmati e materiali su disco, fuori da wwwroot (mai serviti come file statici). Sovrascrivibile con "Archivio:Percorso".
 if (string.IsNullOrWhiteSpace(builder.Configuration["Archivio:Percorso"]))
@@ -74,6 +78,7 @@ builder.Services.AddScoped<ServizioAttribuzioni>();
 builder.Services.Configure<OpzioniCampagne>(builder.Configuration.GetSection("Campagne"));
 builder.Services.AddScoped<ServizioCampagne>();
 builder.Services.AddScoped<ServizioPortalePartner>();
+builder.Services.AddScoped<ImportazioneVecchioPortale>();
 // Servizi in background. Nei test d'integrazione si lanciano a mano (il database lo prepara il test).
 if (!builder.Environment.IsEnvironment("Testing"))
 {
@@ -113,6 +118,12 @@ app.UseRequestLocalization(new RequestLocalizationOptions
 if (!app.Environment.IsEnvironment("Testing"))
     await DatabaseInitializer.InizializzaAsync(app.Services, applicaMigrazioni:
         app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Database:ApplicaMigrazioni"));
+
+if (comando)
+{
+    Environment.ExitCode = await ComandiPassaggio.EseguiAsync(app.Services, args);
+    return;
+}
 
 if (!app.Environment.IsDevelopment())
 {

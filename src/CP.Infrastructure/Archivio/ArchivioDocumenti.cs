@@ -24,7 +24,7 @@ public sealed class OpzioniArchivio
 /// <summary>Chiavi valide: cartella e nome generati dall'app (lettere, cifre, trattini), con un'estensione ammessa.</summary>
 public static partial class ChiaviArchivio
 {
-    [GeneratedRegex(@"^[a-z]+/[A-Za-z0-9\-]+\.(pdf|png|jpg|jpeg|webp|doc|docx|xls|xlsx|ppt|pptx|zip)$")]
+    [GeneratedRegex(@"^[a-z]+/[A-Za-z0-9\-]+\.(pdf|p7m|png|jpg|jpeg|webp|doc|docx|xls|xlsx|ppt|pptx|zip)$")]
     private static partial Regex Valida();
 
     public static string Controlla(string chiave) =>

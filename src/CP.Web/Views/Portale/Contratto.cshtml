@@ -32,7 +32,16 @@ else
             <h2 class="h5 mb-0 mt-1">@c.Tipo</h2>
             <p class="small text-body-secondary mb-0">Contratto @c.Numero</p>
         </div>
-        @if (c.FileFirmato is not null) { <a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@c.Id" class="btn btn-primary btn-sm"><i class="ri-download-2-line" aria-hidden="true"></i> Scarica la copia firmata</a> }
+        @if (c.FileFirmato is not null)
+        {
+            <div class="text-md-end">
+                <a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@c.Id" class="btn btn-primary btn-sm"><i class="ri-download-2-line" aria-hidden="true"></i> Scarica la copia firmata</a>
+                @if (DocumentiFirmati.FirmatoDigitalmente(c.FileFirmato))
+                {
+                    <div class="small text-body-secondary mt-1">Firmato digitalmente (.p7m): si apre con un programma di verifica della firma.</div>
+                }
+            </div>
+        }
     </section>
 
     <div class="row g-3 mb-3">

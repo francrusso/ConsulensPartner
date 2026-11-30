@@ -199,6 +199,17 @@ public sealed class Vendita : Entity
 
     private static string? Corto(string? t, int massimo) => string.IsNullOrEmpty(t) ? null : t.Length > massimo ? t[..massimo] : t;
 
+    /// <summary>
+    /// Base A3 riletta dalla piattaforma: serve al ricalcolo controllato dopo l'importazione, per le vendite Stripe la cui
+    /// fotografia nel vecchio portale non aveva l'IVA.
+    /// </summary>
+    public void CorreggiBase(decimal baseImponibile, DateTime adesso)
+    {
+        if (baseImponibile < 0) throw new DomainException("Base non valida.");
+        Base = Math.Round(baseImponibile, 2);
+        AggiornatoIl = adesso;
+    }
+
     /// <summary>Vendita importata dal vecchio portale, con il suo Id e i rimborsi già registrati.</summary>
     public static Vendita Importata(Guid id, DatiVendita dati, long centesimiAddebitati, long centesimiRimborsati, DateTime creatoIl, DateTime aggiornatoIl)
     {

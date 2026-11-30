@@ -15,7 +15,7 @@ namespace CP.Web.Controllers;
 /// </summary>
 public sealed class DocumentiController(AppDbContext db, IArchivioDocumenti archivio, UtenteCorrente utente) : AppController
 {
-    /// <summary>PDF firmato di un contratto.</summary>
+    /// <summary>Contratto firmato: il PDF, oppure il .p7m firmato digitalmente così com'è.</summary>
     public async Task<IActionResult> Contratto(Guid id)
     {
         if (await db.Contratti.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id) is not { FileFirmato: { } chiave } contratto) return NotFound();
@@ -25,7 +25,9 @@ public sealed class DocumentiController(AppDbContext db, IArchivioDocumenti arch
                 return Forbid();
         }
         var nome = string.Concat(contratto.Numero.Select(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-' ? ch : '-'));
-        return await DaArchivio(chiave, "application/pdf", $"{nome}-firmato.pdf");
+        return DocumentiFirmati.FirmatoDigitalmente(chiave)
+            ? await DaArchivio(chiave, DocumentiFirmati.TipoP7m, $"{nome}-firmato.pdf.p7m")
+            : await DaArchivio(chiave, "application/pdf", $"{nome}-firmato.pdf");
     }
 
     /// <summary>File di un materiale (i materiali con link esterno si aprono direttamente dal link).</summary>

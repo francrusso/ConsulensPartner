@@ -24,11 +24,21 @@ appsettings.*.local.json
 *.db-shm
 *.db-wal
 
-# Documenti caricati e file importati dal vecchio portale: mai nel repository
+# Documenti caricati, esportazioni e file importati dal vecchio portale: mai nel repository
 **/App_Data/
-importazione/
+/importazione/
+/esportazione*/
+strumenti/esporta-portale/*.csv
+rapporto-*.txt
+confronto-motore-*.csv
+ricalcolo-in-attesa-*.csv
 
 # Strumenti locali
 graphify-out/
 .graphifyignore
 .claude/launch.json
+
+
+# Negozio WooCommerce locale per le prove (WordPress Playground)
+strumenti/negozio-prova/node_modules/
+strumenti/negozio-prova/dati/

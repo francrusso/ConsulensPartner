@@ -64,6 +64,15 @@ public sealed class CollegamentoPiattaforma
         Stato = StatoCollegamento.Errore;
         Errore = errore.Length > 1000 ? errore[..1000] : errore;
     }
+
+    /// <summary>Collegamento importato dal vecchio portale (<c>coupon_platform_links</c>), con il suo Id.</summary>
+    public static CollegamentoPiattaforma Importato(Guid id, Piattaforma piattaforma, string? idEsterno, string? idCodicePromozionale,
+        StatoCollegamento stato, string? fotografia, int utilizzi, DateTime? sincronizzatoIl, string? errore) => new()
+    {
+        Id = id, Piattaforma = piattaforma, IdEsterno = idEsterno, IdCodicePromozionale = idCodicePromozionale, Stato = stato,
+        Fotografia = fotografia, UtilizziEsterni = Math.Max(0, utilizzi), SincronizzatoIl = sincronizzatoIl,
+        Errore = errore is { Length: > 1000 } e ? e[..1000] : errore,
+    };
 }
 
 /// <summary>
@@ -245,6 +254,26 @@ public sealed partial class Coupon : Entity
         c.AggiornaDaImportazione(d, adesso);
         return c;
     }
+
+    /// <summary>
+    /// Coupon importato dal vecchio portale con il suo Id, proprietario, associati e collegamenti. I valori si prendono come
+    /// sono (il vecchio portale li aveva già validati); il codice si normalizza come quello dei coupon nuovi.
+    /// </summary>
+    public static Coupon Importato(Guid id, string codice, Guid? proprietarioId, bool affiliato, string? tipoAffiliato, TipoCoupon tipo,
+        TipoSconto tipoSconto, ModoSconto modo, decimal sconto, decimal scontoRinnovi, string? valuta, Dictionary<int, decimal> scontiProdotto,
+        Dictionary<int, decimal> scontiProdottoRinnovi, List<int> prodottiInclusi, List<int> prodottiEsclusi, List<string> prodottiStripe,
+        DurataSconto durata, BeneficiariCoupon beneficiari, int? utilizziMassimi, DateTime? validoFino, bool attivo, bool gestitoDalPortale,
+        int? idProprietarioWordPress, IEnumerable<AssociazioneCoupon> associati, IEnumerable<CollegamentoPiattaforma> collegamenti,
+        DateTime creatoIl, DateTime aggiornatoIl) => new()
+    {
+        Id = id, Codice = NormalizzaCodice(codice), ProprietarioId = proprietarioId, Affiliato = affiliato || proprietarioId is not null,
+        TipoAffiliato = tipoAffiliato, Tipo = tipo, TipoSconto = tipoSconto, Modo = modo, Sconto = sconto, ScontoRinnovi = scontoRinnovi,
+        Valuta = (valuta ?? "EUR").ToUpperInvariant(), ScontiProdotto = scontiProdotto, ScontiProdottoRinnovi = scontiProdottoRinnovi,
+        ProdottiInclusi = prodottiInclusi, ProdottiEsclusi = prodottiEsclusi, ProdottiStripe = prodottiStripe, Durata = durata,
+        Beneficiari = beneficiari, UtilizziMassimi = utilizziMassimi, ValidoFino = validoFino, Attivo = attivo, GestitoDalPortale = gestitoDalPortale,
+        IdProprietarioWordPress = idProprietarioWordPress, Associati = associati.ToList(), Collegamenti = collegamenti.ToList(),
+        CreatoIl = creatoIl, AggiornatoIl = aggiornatoIl,
+    };
 
     /// <summary>
     /// Valori letti dalla piattaforma. Non tocca i coupon gestiti dal portale né quelli che hanno già un proprietario (come

@@ -11,6 +11,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace CP.Infrastructure;
 
@@ -78,10 +79,18 @@ public static class DependencyInjection
         services.AddHttpClient<IActiveCampaign, ClienteActiveCampaign>(c => c.Timeout = TimeSpan.FromSeconds(20))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
-        // Analisi dei contratti: il PDF fino a 20 MB e la lettura del modello possono richiedere fino a 2 minuti.
+        // Analisi dei contratti: OpenAI (a pagamento) oppure un servizio compatibile, anche gratuito (sezione "Analisi").
+        // Il PDF fino a 20 MB e la lettura del modello possono richiedere minuti, i modelli gratuiti di più.
         services.Configure<OpzioniOpenAI>(configuration.GetSection("OpenAI"));
-        services.AddHttpClient<IAnalisiContratti, AnalisiContrattiOpenAI>(c => c.Timeout = TimeSpan.FromSeconds(120))
+        services.Configure<OpzioniAnalisi>(configuration.GetSection("Analisi"));
+        services.AddHttpClient<AnalisiContrattiOpenAI>(c => c.Timeout = TimeSpan.FromSeconds(120))
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddHttpClient<AnalisiContrattiCompatibile>(c => c.Timeout = TimeSpan.FromSeconds(180))
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddTransient<IAnalisiContratti>(sp =>
+            sp.GetRequiredService<IOptions<OpzioniAnalisi>>().Value.UsaOpenAI(sp.GetRequiredService<IOptions<OpzioniOpenAI>>().Value)
+                ? sp.GetRequiredService<AnalisiContrattiOpenAI>()
+                : sp.GetRequiredService<AnalisiContrattiCompatibile>());
 
         services.AddSingleton(TimeProvider.System);
         return services;

@@ -203,6 +203,15 @@ public sealed class RegoleEconomicheController(AppDbContext db, ServizioRegole s
             return Url.IsLocalUrl(ritorno) ? LocalRedirect(ritorno!) : RedirectToAction(nameof(Nuova));
         }
 
+        // Un contratto firmato digitalmente (.p7m) si legge dal PDF che contiene.
+        if (DocumentiFirmati.PdfLeggibile(contenuto) is not { } leggibile)
+        {
+            Errore("Il file non è un PDF né un PDF firmato digitalmente (.p7m).");
+            return Url.IsLocalUrl(ritorno) ? LocalRedirect(ritorno!) : RedirectToAction(nameof(Nuova));
+        }
+        if (!ReferenceEquals(leggibile, contenuto)) nomeFile = Path.ChangeExtension(Path.GetFileNameWithoutExtension(nomeFile), ".pdf");
+        contenuto = leggibile;
+
         AnalisiContratto letta;
         try { letta = await analisi.AnalizzaAsync(contenuto, nomeFile, HttpContext.RequestAborted); }
         catch (ErroreAnalisi ex)
