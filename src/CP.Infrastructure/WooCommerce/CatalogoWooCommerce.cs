@@ -74,7 +74,7 @@ internal sealed class CatalogoWooCommerce(IClienteWooCommerce woo, IMemoryCache 
         {
             if (prodotto.Variations is not { Count: > 0 })
             {
-                voci.Add(Voce($"product:{prodotto.Id}", prodotto.Id, null, prodotto.Name, "", prodotto.Price, false, []));
+                voci.Add(Voce($"product:{prodotto.Id}", prodotto.Id, null, prodotto.Name, "", prodotto.Price, false, [], prodotto.Permalink, prodotto.Sku));
                 continue;
             }
             var varianti = (await TuttiAsync<VarianteWoo>($"products/{prodotto.Id}/variations", ct)).Where(v => v.Status == "publish").ToList();
@@ -93,27 +93,28 @@ internal sealed class CatalogoWooCommerce(IClienteWooCommerce woo, IMemoryCache 
                 else
                 {
                     var nome = v.Attributes.Count > 0 ? string.Join(" · ", v.Attributes.Select(a => $"{a.Name}: {a.Option}")) : v.Name;
-                    voci.Add(Voce($"variation:{v.Id}", prodotto.Id, v.Id, prodotto.Name, nome, v.Price, false, []));
+                    voci.Add(Voce($"variation:{v.Id}", prodotto.Id, v.Id, prodotto.Name, nome, v.Price, false, [], v.Permalink ?? prodotto.Permalink, v.Sku));
                 }
             }
             foreach (var (nome, gruppo) in gruppi.Values)
             {
                 var ids = string.Join("-", gruppo.Select(g => g.Variante.Id).Order());
-                var fatturazioni = gruppo.Select(g => new VarianteCatalogo(g.Variante.Id, g.Etichetta, Mesi(g.Variante, g.Etichetta), g.Variante.Price))
+                var fatturazioni = gruppo.Select(g => new VarianteCatalogo(g.Variante.Id, g.Etichetta, Mesi(g.Variante, g.Etichetta), g.Variante.Price,
+                        Https(g.Variante.Permalink ?? prodotto.Permalink), g.Variante.Sku))
                     .OrderBy(f => f.Mesi).ToList();
-                voci.Add(Voce($"billing:{prodotto.Id}:{ids}", prodotto.Id, null, prodotto.Name, nome, "", true, fatturazioni));
+                voci.Add(Voce($"billing:{prodotto.Id}:{ids}", prodotto.Id, null, prodotto.Name, nome, "", true, fatturazioni, prodotto.Permalink, prodotto.Sku));
             }
         }
         return voci.OrderBy(v => v.Etichetta, StringComparer.Create(CultureInfo.GetCultureInfo("it-IT"), ignoreCase: true)).ToList();
     }
 
     private static VoceCatalogo Voce(string chiave, int prodottoId, int? varianteId, string nomeProdotto, string nomeVariante, string prezzo,
-        bool automatica, IReadOnlyList<VarianteCatalogo> fatturazioni)
+        bool automatica, IReadOnlyList<VarianteCatalogo> fatturazioni, string? url = null, string? sku = null)
     {
         var etichetta = nomeVariante.Length > 0 ? $"{nomeProdotto} · {nomeVariante}" : nomeProdotto;
         if (automatica) etichetta += " · Fatturazione automatica";
         return new VoceCatalogo(chiave, prodottoId, varianteId, nomeProdotto, nomeVariante, etichetta, prezzo, automatica, fatturazioni,
-            ServiziCatalogo.Classifica(nomeProdotto));
+            ServiziCatalogo.Classifica(nomeProdotto), Https(url), string.IsNullOrWhiteSpace(sku) ? null : sku.Trim());
     }
 
     private static bool EFatturazione(AttributoWoo a) =>
@@ -148,8 +149,12 @@ internal sealed class CatalogoWooCommerce(IClienteWooCommerce woo, IMemoryCache 
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
-    internal sealed record ProdottoWoo(int Id, string Name, string Price, List<int>? Variations);
-    internal sealed record VarianteWoo(int Id, string Status, string Name, string Price, List<AttributoWoo> Attributes, List<MetaWoo> MetaData);
+    /// <summary>Solo link https del negozio: il portale li mostra al partner.</summary>
+    private static string? Https(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps ? u.ToString() : null;
+
+    internal sealed record ProdottoWoo(int Id, string Name, string Price, List<int>? Variations, string? Permalink = null, string? Sku = null);
+    internal sealed record VarianteWoo(int Id, string Status, string Name, string Price, List<AttributoWoo> Attributes, List<MetaWoo> MetaData,
+        string? Permalink = null, string? Sku = null);
     internal sealed record AttributoWoo(string Name, string? Slug, string Option);
     internal sealed record MetaWoo(string Key, JsonElement Value);
 }

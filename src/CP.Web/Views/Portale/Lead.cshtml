@@ -1,0 +1,99 @@
+@model LeadViewModel
+@using CP.Domain.Lead
+@{
+    ViewData["Title"] = "Presenta un lead";
+    var f = Model.Form;
+    string? Pagina(int n) => Url.Action("Lead", new { collaboratore = Model.Anteprima, stato = Model.Stato, pagina = n });
+    var inLavorazione = Model.Conteggi.Where(x => x.Key is StatoLead.Ricevuta or StatoLead.Contattata or StatoLead.Qualificata).Sum(x => x.Value);
+}
+<partial name="_NavPortale" model="Model.Portale" />
+<div class="mb-3">
+    <h1 class="titolo-pagina mb-0">Presenta un lead</h1>
+    <p class="small text-body-secondary mb-0">Invia a Consulens i dati del contatto da ricontattare.</p>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-7">
+        @if (Model.Inviata)
+        {
+            <section class="card radius-15 p-4 text-center">
+                <i class="ri-checkbox-circle-line fs-1 text-success" aria-hidden="true"></i>
+                <h2 class="h5">Segnalazione ricevuta</h2>
+                <p class="text-body-secondary">Il lead è registrato e lo trovi nello storico qui accanto.</p>
+                <a asp-action="Lead" asp-route-collaboratore="@Model.Anteprima" class="btn btn-outline-primary">Presenta un altro lead</a>
+            </section>
+        }
+        else
+        {
+            <form asp-action="Lead" asp-route-collaboratore="@Model.Anteprima" method="post" class="card radius-15 p-3 p-md-4" novalidate>
+                <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
+                <p class="small text-body-secondary">Il tuo profilo e il tuo codice di segnalazione si collegano da soli.</p>
+                @if (Model.Portale.Anteprima) { <div class="alert alert-info small">Sessione amministrativa: la segnalazione sarà registrata a nome di @Model.Portale.Collaboratore.Nome.</div> }
+                <div class="row g-3">
+                    <div class="col-md-6"><label for="Nome" class="form-label">Nome</label><input id="Nome" name="Nome" value="@f.Nome" autocomplete="given-name" maxlength="120" class="form-control" required /></div>
+                    <div class="col-md-6"><label for="Cognome" class="form-label">Cognome</label><input id="Cognome" name="Cognome" value="@f.Cognome" autocomplete="family-name" maxlength="120" class="form-control" required /></div>
+                    <div class="col-md-6"><label for="Email" class="form-label">Email</label><input id="Email" name="Email" type="email" value="@f.Email" autocomplete="email" maxlength="320" class="form-control" required /></div>
+                    <div class="col-md-6"><label for="Telefono" class="form-label">Telefono</label><input id="Telefono" name="Telefono" type="tel" value="@f.Telefono" autocomplete="tel" maxlength="60" class="form-control" /></div>
+                    <div class="col-md-6"><label for="Azienda" class="form-label">Azienda</label><input id="Azienda" name="Azienda" value="@f.Azienda" autocomplete="organization" maxlength="180" class="form-control" /></div>
+                    <div class="col-md-6"><label for="PartitaIva" class="form-label">Partita IVA</label><input id="PartitaIva" name="PartitaIva" value="@f.PartitaIva" maxlength="40" class="form-control" /></div>
+                    <div class="col-12">
+                        <label for="Servizio" class="form-label">Servizio di interesse</label>
+                        @if (Model.Servizi.Count > 0)
+                        {
+                            <select id="Servizio" name="Servizio" class="form-select" required>
+                                <option value="">Scegli un servizio</option>
+                                @foreach (var s in Model.Servizi) { <option value="@s" selected="@(f.Servizio == s)">@s</option> }
+                            </select>
+                        }
+                        else { <input id="Servizio" name="Servizio" value="@f.Servizio" maxlength="180" class="form-control" required /> }
+                    </div>
+                    <div class="col-12"><label for="Note" class="form-label">Note utili</label><textarea id="Note" name="Note" rows="4" maxlength="5000" class="form-control">@f.Note</textarea></div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="Consenso" name="Consenso" value="true" checked="@f.Consenso" required />
+                            <label class="form-check-label" for="Consenso">Confermo di essere autorizzato a condividere con Consulens i dati di questo contatto.</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-end mt-4"><button type="submit" class="btn btn-primary"><i class="ri-user-add-line" aria-hidden="true"></i> Invia segnalazione</button></div>
+            </form>
+        }
+    </div>
+    <div class="col-xl-5 d-grid gap-3 align-content-start">
+        <div class="row g-2">
+            <div class="col-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">Totali</div><strong class="fs-5">@Model.Conteggi.Values.Sum()</strong></section></div>
+            <div class="col-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">In lavorazione</div><strong class="fs-5">@inLavorazione</strong></section></div>
+            <div class="col-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">Acquisite</div><strong class="fs-5">@Model.Conteggi.GetValueOrDefault(StatoLead.Acquisita)</strong></section></div>
+        </div>
+        <section class="card radius-15 p-3 p-md-4">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                <h2 class="h6 mb-0">Segnalazioni inviate</h2>
+                <form asp-action="Lead" method="get" class="d-flex gap-1">
+                    @if (Model.Anteprima is { } a) { <input type="hidden" name="collaboratore" value="@a" /> }
+                    <select name="stato" class="form-select form-select-sm" aria-label="Filtra per stato" onchange="this.form.submit()">
+                        <option value="">Tutti gli stati</option>
+                        @foreach (var s in Enum.GetValues<StatoLead>()) { <option value="@s" selected="@(Model.Stato == s)">@s.Nome()</option> }
+                    </select>
+                </form>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle small">
+                    <thead><tr><th scope="col">Data</th><th scope="col">Contatto</th><th scope="col">Servizio</th><th scope="col">Stato</th></tr></thead>
+                    <tbody>
+                        @if (Model.Segnalazioni.Count == 0) { <tr><td colspan="4" class="text-body-secondary">Nessuna segnalazione.</td></tr> }
+                        @foreach (var s in Model.Segnalazioni)
+                        {
+                            <tr>
+                                <td>@s.CreatoIl.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                                <td><strong>@s.Nome @s.Cognome</strong><div class="text-body-secondary">@s.Email@(s.Azienda is { } az ? $" · {az}" : "")</div></td>
+                                <td>@s.Servizio</td>
+                                <td><span class="badge bg-light text-dark border">@s.Stato.Nome()</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+        </section>
+    </div>
+</div>

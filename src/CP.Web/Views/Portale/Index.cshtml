@@ -1,0 +1,89 @@
+@model CruscottoViewModel
+@using CP.Domain.Collaboratori
+@using CP.Domain.Coupons
+@using CP.Domain.Vendite
+@{
+    var c = Model.Portale.Collaboratore;
+    ViewData["Title"] = "Cruscotto";
+    string? Pagina(int n) => Url.Action("Index", new { collaboratore = Model.Anteprima, pagina = n });
+    string Euro(decimal v) => v.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
+}
+<partial name="_NavPortale" model="Model.Portale" />
+<div class="mb-3">
+    <h1 class="titolo-pagina mb-0">Buongiorno, @c.Nome</h1>
+    <p class="small text-body-secondary mb-0">Qui trovi i risultati associati al tuo profilo.</p>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-lg-7">
+        <section class="card radius-15 p-3 p-md-4 h-100">
+            <h2 class="h6 mb-1">I tuoi codici sconto</h2>
+            <p class="small text-body-secondary mb-2">Codici attivi associati al tuo profilo. Premi per copiarli.</p>
+            @if (Model.Coupon.Count == 0) { <p class="small text-body-secondary mb-0">Nessun coupon associato.</p> }
+            <div class="d-flex flex-wrap gap-2">
+                @foreach (var k in Model.Coupon)
+                {
+                    <button type="button" class="btn btn-outline-primary btn-sm" data-copia="@k.Codice" title="Copia il codice">
+                        <code>@k.Codice</code> <i class="ri-file-copy-line" aria-hidden="true"></i>
+                        <span class="small text-body-secondary">@(k.Tipo == TipoCoupon.Segnalazione ? "lead" : "clienti")</span>
+                    </button>
+                }
+            </div>
+        </section>
+    </div>
+    <div class="col-lg-5">
+        <section class="card radius-15 p-3 p-md-4 h-100">
+            <h2 class="h6 mb-1">Link di tracciamento</h2>
+            <p class="small text-body-secondary mb-2">Il tuo link personale.</p>
+            @if (c.SlugTracciamento is { } slug)
+            {
+                var link = $"consulens.online/go/{slug}/";
+                <div class="d-flex align-items-center gap-2"><code>@link</code><button type="button" class="btn btn-link btn-sm p-0" data-copia="https://@link" title="Copia il link"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button></div>
+            }
+            else { <p class="small text-body-secondary mb-0">Nessun link di tracciamento configurato.</p> }
+        </section>
+    </div>
+</div>
+
+@if (Model.Riepilogo is { } r)
+{
+    <div class="row g-3 mb-3">
+        @foreach (var (titolo, valore, nota) in new[] { ("Totale di competenza", r.Totale, "Approvate e pagate"), ("Liquidato", r.Pagato, "Commissioni pagate"), ("Da pagare", r.DaPagare, "Commissioni approvate") })
+        {
+            <div class="col-md-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">@titolo</div><strong class="fs-5">@Euro(valore)</strong><div class="small text-body-secondary">@nota</div></section></div>
+        }
+    </div>
+    @if (Model.Portale.Vede(SezionePortale.Contratti))
+    {
+        <section class="card radius-15 p-3 mb-3 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2">
+            <div><h2 class="h6 mb-0">Regole delle retrocessioni</h2><p class="small text-body-secondary mb-0">Importi, prodotti e condizioni previsti dal tuo contratto.</p></div>
+            <a asp-action="Contratto" asp-route-collaboratore="@Model.Anteprima" class="btn btn-outline-primary btn-sm">Vedi le regole del contratto</a>
+        </section>
+    }
+    <section class="card radius-15 p-3 p-md-4">
+        <h2 class="h6 mb-1">Retrocessioni</h2>
+        <p class="small text-body-secondary mb-2">Commissioni approvate da Consulens e pagamenti registrati per il tuo profilo.</p>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0 align-middle small">
+                <thead><tr><th scope="col">Data</th><th scope="col">Codice</th><th scope="col">Ordine</th><th scope="col">Cliente</th><th scope="col">Tipo</th><th scope="col" class="text-end">Retrocessione</th><th scope="col">Stato</th></tr></thead>
+                <tbody>
+                    @if (Model.Movimenti.Count == 0) { <tr><td colspan="7" class="text-body-secondary">Nessuna retrocessione approvata.</td></tr> }
+                    @foreach (var m in Model.Movimenti)
+                    {
+                        var k = m.Commissione;
+                        <tr>
+                            <td>@((m.Vendita?.DataCompetenza ?? k.CreatoIl).ToLocalTime().ToString("dd/MM/yyyy"))</td>
+                            <td>@(m.Codice is { } cod ? cod : "—")</td>
+                            <td>@(m.Vendita is { } v ? (v.Piattaforma == Piattaforma.WooCommerce ? $"#{v.IdEsterno}" : "Pagamento online") : "Manuale")</td>
+                            <td>@(m.Cliente ?? "—")</td>
+                            <td>@(k.Dettaglio?.Fase.Nome() ?? k.Tipo.Nome())</td>
+                            <td class="text-end">@Euro(k.Importo)</td>
+                            <td><span class="badge @(k.Stato == StatoCommissione.Pagata ? "bg-success" : "bg-primary")">@(k.Stato == StatoCommissione.Pagata ? "Pagata" : "Da pagare")</span>@if (k.PagataIl is { } p) { <div class="text-body-secondary">@p.ToLocalTime().ToString("dd/MM/yyyy")</div> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+    </section>
+}

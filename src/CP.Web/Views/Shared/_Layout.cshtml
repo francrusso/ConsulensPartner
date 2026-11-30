@@ -1,4 +1,5 @@
 @inject UtenteCorrente Utente
+@inject ServizioPortalePartner PortalePartner
 @*
     Struttura ripresa da ConsulensNew e ConsulensHr (sidebar + topbar + page-content) per avere la stessa estetica.
     Le pagine di accesso (login, password) impostano ViewData["AuthPanel"]: niente menù né barra in alto.
@@ -70,12 +71,28 @@
                             Voci per ruolo. Le sezioni del back office e del portale partner si aggiungono qui con le fasi
                             successive del piano, ognuna dietro il proprio permesso (Policy.Di).
                         *@
-                        <li>
-                            <a asp-controller="Home" asp-action="Index">
-                                <div class="parent-icon icon-color-1"><i class="ri-dashboard-line ri-xs"></i></div>
-                                <div class="menu-title">Panoramica</div>
-                            </a>
-                        </li>
+                        @if (Utente.IsPartner && !Utente.IsStaff)
+                        {
+                            var sezioni = await PortalePartner.SezioniAsync();
+                            @foreach (var s in PortaleController.Sezioni.Where(s => sezioni.Contains(s.Sezione)))
+                            {
+                                <li>
+                                    <a asp-controller="Portale" asp-action="@s.Azione">
+                                        <div class="parent-icon icon-color-1"><i class="@s.Icona ri-xs"></i></div>
+                                        <div class="menu-title">@s.Nome</div>
+                                    </a>
+                                </li>
+                            }
+                        }
+                        else
+                        {
+                            <li>
+                                <a asp-controller="Home" asp-action="Index">
+                                    <div class="parent-icon icon-color-1"><i class="ri-dashboard-line ri-xs"></i></div>
+                                    <div class="menu-title">Panoramica</div>
+                                </a>
+                            </li>
+                        }
                         @if (Utente.Ha(PermessoStaff.Collaboratori))
                         {
                             <li>
@@ -260,6 +277,7 @@
     <script src="~/assets/plugins/metismenu/js/metisMenu.min.js"></script>
     <script src="~/assets/plugins/select2/js/select2.min.js"></script>
     <script src="~/js/chip-filtri.js" asp-append-version="true"></script>
+    <script src="~/js/copia.js" asp-append-version="true"></script>
     <script src="~/assets/js/app.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>

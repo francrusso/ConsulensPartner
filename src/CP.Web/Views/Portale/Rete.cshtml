@@ -1,0 +1,72 @@
+@model ReteViewModel
+@using CP.Domain.Collaboratori
+@using CP.Domain.Vendite
+@{
+    ViewData["Title"] = "Rete";
+    string? Pagina(int n) => Url.Action("Rete", new { collaboratore = Model.Anteprima, pagina = n });
+    string Euro(decimal v) => v.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
+}
+<partial name="_NavPortale" model="Model.Portale" />
+<div class="mb-3">
+    <h1 class="titolo-pagina mb-0">La tua rete</h1>
+    <p class="small text-body-secondary mb-0">Risultati approvati generati dai collaboratori collegati al tuo profilo.</p>
+</div>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">Collaboratori nella rete</div><strong class="fs-5">@Model.Rete.Count</strong><div class="small text-body-secondary">@Model.Rete.Count(x => x.Attivo) attivi</div></section></div>
+    <div class="col-md-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">Conversioni approvate</div><strong class="fs-5">@Model.Conversioni</strong><div class="small text-body-secondary">Ordini con retrocessione</div></section></div>
+    <div class="col-md-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">Guadagno dalla rete</div><strong class="fs-5">@Euro(Model.Riepilogo.Totale)</strong><div class="small text-body-secondary">@Euro(Model.Riepilogo.Pagato) già liquidati</div></section></div>
+</div>
+
+<section class="card radius-15 p-3 p-md-4 mb-3">
+    <h2 class="h6 mb-1">Guadagni per collaboratore</h2>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle small">
+            <thead><tr><th scope="col">Collaboratore</th><th scope="col">Ruolo</th><th scope="col">Codici</th><th scope="col">Stato</th><th scope="col" class="text-end">Conversioni</th><th scope="col" class="text-end">Valore generato</th><th scope="col" class="text-end">Guadagno rete</th></tr></thead>
+            <tbody>
+                @if (Model.Rete.Count == 0) { <tr><td colspan="7" class="text-body-secondary">Nessun collaboratore nella tua rete.</td></tr> }
+                @foreach (var r in Model.Rete)
+                {
+                    <tr>
+                        <td><strong>@r.Nome</strong></td>
+                        <td>@r.Tipo.Nome()</td>
+                        <td>@(r.Codici.Count == 0 ? "—" : string.Join(", ", r.Codici))</td>
+                        <td>@(r.Attivo ? "Attivo" : "Sospeso")</td>
+                        <td class="text-end">@r.Conversioni</td>
+                        <td class="text-end">@Euro(r.Generato)</td>
+                        <td class="text-end">@Euro(r.Guadagno)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>
+
+@if (Model.Movimenti.Count > 0)
+{
+    <section class="card radius-15 p-3 p-md-4">
+        <h2 class="h6 mb-1">Movimenti della rete</h2>
+        <p class="small text-body-secondary mb-2">Retrocessioni di rete approvate da Consulens.</p>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0 align-middle small">
+                <thead><tr><th scope="col">Data</th><th scope="col">Collaboratore</th><th scope="col">Codice</th><th scope="col">Ordine</th><th scope="col">Tipo</th><th scope="col" class="text-end">Guadagno</th><th scope="col">Stato</th></tr></thead>
+                <tbody>
+                    @foreach (var m in Model.Movimenti)
+                    {
+                        var k = m.Commissione;
+                        <tr>
+                            <td>@((m.Vendita?.DataCompetenza ?? k.CreatoIl).ToLocalTime().ToString("dd/MM/yyyy"))</td>
+                            <td>@(m.Fonte ?? "—")</td>
+                            <td>@(m.Codice ?? "—")</td>
+                            <td>@(m.Vendita is { } v ? $"#{v.IdEsterno}" : "—")</td>
+                            <td>@(k.Dettaglio?.Fase.Nome() ?? "—")</td>
+                            <td class="text-end">@Euro(k.Importo)</td>
+                            <td><span class="badge @(k.Stato == StatoCommissione.Pagata ? "bg-success" : "bg-primary")">@(k.Stato == StatoCommissione.Pagata ? "Pagata" : "Da pagare")</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+    </section>
+}

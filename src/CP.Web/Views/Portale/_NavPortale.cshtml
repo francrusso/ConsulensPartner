@@ -1,0 +1,19 @@
+@model CP.Web.Infrastruttura.Portale
+@* Sezioni del portale abilitate per il collaboratore e, in anteprima, l'avviso per il super amministratore. *@
+@{
+    var azione = ViewContext.RouteData.Values["action"] as string;
+    Guid? anteprima = Model.Anteprima ? Model.Collaboratore.Id : null;
+}
+@if (Model.Anteprima)
+{
+    <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span><i class="ri-eye-line" aria-hidden="true"></i> <strong>Anteprima del portale di @Model.Collaboratore.Nome.</strong> Vedi quello che vede il partner; le azioni restano a tuo nome nel registro.</span>
+        <a asp-controller="Collaboratori" asp-action="Modifica" asp-route-id="@Model.Collaboratore.Id" class="btn btn-outline-secondary btn-sm">Torna alla scheda</a>
+    </div>
+}
+<nav class="invoice-filter-categories filtro-stati mb-3" aria-label="Sezioni del portale">
+    @foreach (var s in PortaleController.Sezioni.Where(s => Model.Vede(s.Sezione)))
+    {
+        <a class="badge-filtro-categoria @(azione == s.Azione ? "active" : "")" asp-controller="Portale" asp-action="@s.Azione" asp-route-collaboratore="@anteprima"><i class="@s.Icona" aria-hidden="true"></i> @s.Nome</a>
+    }
+</nav>

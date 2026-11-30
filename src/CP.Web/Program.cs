@@ -73,6 +73,7 @@ builder.Services.AddScoped<ServizioCommissioni>();
 builder.Services.AddScoped<ServizioAttribuzioni>();
 builder.Services.Configure<OpzioniCampagne>(builder.Configuration.GetSection("Campagne"));
 builder.Services.AddScoped<ServizioCampagne>();
+builder.Services.AddScoped<ServizioPortalePartner>();
 // Servizi in background. Nei test d'integrazione si lanciano a mano (il database lo prepara il test).
 if (!builder.Environment.IsEnvironment("Testing"))
 {

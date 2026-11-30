@@ -5,13 +5,10 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CP.Web.Controllers;
 
-/// <summary>
-/// Panoramica. Per ora una pagina di benvenuto: i cruscotti dello staff e del partner arrivano con le fasi successive
-/// del piano di migrazione (docs/piano-migrazione.md).
-/// </summary>
+/// <summary>Panoramica dello staff; il partner va al suo portale.</summary>
 public sealed class HomeController(UtenteCorrente utente) : AppController
 {
-    public IActionResult Index() => View(utente.IsPartner && !utente.IsStaff ? "IndexPartner" : "Index");
+    public IActionResult Index() => utente.IsPartner && !utente.IsStaff ? RedirectToAction("Index", "Portale") : View();
 
     [AllowAnonymous, ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error() => View(model: Activity.Current?.Id ?? HttpContext.TraceIdentifier);

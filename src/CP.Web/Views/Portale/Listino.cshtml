@@ -1,0 +1,67 @@
+@model ListinoViewModel
+@using CP.Domain.Coupons
+@{
+    ViewData["Title"] = "Listino servizi";
+    string Euro(decimal v) => v.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
+    var k = Model.Scelto;
+    var sconto = k is null ? null : k.Modo == ModoSconto.PerProdotto ? "variabile per prodotto"
+        : k.TipoSconto == TipoSconto.Percentuale ? $"{k.Sconto:0.##}%" : Euro(k.Sconto);
+}
+<partial name="_NavPortale" model="Model.Portale" />
+<div class="mb-3">
+    <h1 class="titolo-pagina mb-0">Listino servizi</h1>
+    <p class="small text-body-secondary mb-0">Prezzi dei prodotti del negozio con lo sconto del tuo coupon.</p>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Listino" method="get" class="invoice-filter-bar customer-filter-form">
+        @if (Model.Anteprima is { } a) { <input type="hidden" name="collaboratore" value="@a" /> }
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca prodotto, variante o SKU" aria-label="Cerca nel listino" value="@Model.Ricerca" />
+                </div>
+            </div>
+            @if (Model.Coupon.Count > 1)
+            {
+                <div>
+                    <label for="coupon" class="visually-hidden">Coupon</label>
+                    <select id="coupon" name="coupon" class="form-select" aria-label="Coupon">
+                        @foreach (var c in Model.Coupon) { <option value="@c.Id" selected="@(k?.Id == c.Id)">@c.Codice</option> }
+                    </select>
+                </div>
+            }
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    @if (k is not null)
+    {
+        <p class="small mb-2">Coupon <button type="button" class="btn btn-link btn-sm p-0" data-copia="@k.Codice" title="Copia il codice"><code>@k.Codice</code> <i class="ri-file-copy-line" aria-hidden="true"></i></button> · sconto @sconto</p>
+    }
+    else { <p class="small text-body-secondary mb-2">Nessun coupon clienti associato: i prezzi sono quelli di listino.</p> }
+    @if (Model.Avviso is { } av) { <div class="alert alert-warning small">@av</div> }
+
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle small">
+            <thead><tr><th scope="col">Prodotto</th><th scope="col">SKU</th><th scope="col" class="text-end">Prezzo</th><th scope="col" class="text-end">Con il coupon</th><th scope="col"></th></tr></thead>
+            <tbody>
+                @if (Model.Prezzi.Count == 0) { <tr><td colspan="5" class="text-body-secondary">@(Model.Ricerca is null ? "Nessun prodotto pubblicato." : "Nessun prodotto corrisponde alla ricerca.")</td></tr> }
+                @foreach (var p in Model.Prezzi)
+                {
+                    <tr>
+                        <td><strong>@p.Etichetta</strong></td>
+                        <td>@(p.Sku ?? $"#{p.VarianteId ?? p.ProdottoId}")</td>
+                        <td class="text-end">@(p.Prezzo is { } pr ? (p.ScontoProdotto is null ? Euro(pr) : Html.Raw($"<del>{Euro(pr)}</del>")) : "Su richiesta")</td>
+                        <td class="text-end">
+                            @if (p.Prezzo is null) { <span>—</span> }
+                            else if (p.ScontoProdotto is null) { <span class="text-body-secondary">Coupon non applicabile</span> }
+                            else { <strong>@Euro(p.Scontato!.Value)</strong>@if (k?.Modo == ModoSconto.PerProdotto) { <span class="text-body-secondary"> (−@p.ScontoProdotto?.ToString("0.##")%)</span> } }
+                        </td>
+                        <td class="text-end">@if (p.Url is { } u) { <a href="@u" target="_blank" rel="noopener noreferrer">Apri <i class="ri-external-link-line" aria-hidden="true"></i></a> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

@@ -74,6 +74,14 @@
     @if (!nuovo)
     {
         <div class="col-xl-4 d-grid gap-3 align-content-start">
+            @if (Utente.IsAmministratore)
+            {
+                <section class="card radius-15 p-3 p-md-4">
+                    <h2 class="h6 mb-2">Portale partner</h2>
+                    <p class="small text-body-secondary mb-2">Guarda il portale come lo vede il collaboratore, con le sue sezioni.</p>
+                    <a asp-controller="Portale" asp-action="Index" asp-route-collaboratore="@Model.Id" class="btn btn-outline-primary btn-sm"><i class="ri-eye-line" aria-hidden="true"></i> Anteprima del portale</a>
+                </section>
+            }
             <section class="card radius-15 p-3 p-md-4">
                 <h2 class="h6 mb-2">Accesso al portale</h2>
                 @if (Model.Accesso is { } a)

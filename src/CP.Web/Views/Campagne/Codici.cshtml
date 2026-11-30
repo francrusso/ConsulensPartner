@@ -99,11 +99,3 @@
     <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
 </section>
 
-@section Scripts {
-    <script>
-        document.querySelectorAll('[data-copia]').forEach(b => b.addEventListener('click', async () => {
-            try { await navigator.clipboard.writeText(b.dataset.copia); b.title = 'Copiato'; b.classList.add('text-success'); }
-            catch { alert('Copia automatica non disponibile: seleziona il codice e copialo a mano.'); }
-        }));
-    </script>
-}

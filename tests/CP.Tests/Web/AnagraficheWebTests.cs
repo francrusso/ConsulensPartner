@@ -82,7 +82,7 @@ public sealed partial class AnagraficheWebTests : IDisposable
             ["Token"] = Regex.Match(pagina, "name=\"Token\" value=\"([^\"]+)\"").Groups[1].Value,
             ["Password"] = "Partner-Password-1!", ["Conferma"] = "Partner-Password-1!",
         });
-        Assert.Contains("Il tuo portale partner", await r.Testo());
+        Assert.Contains("Buongiorno,", await r.Testo()); // il partner arriva al suo cruscotto
         var utente = await _app.ConDb(db => db.Users.SingleAsync(u => u.CollaboratoreId == id));
         Assert.Equal("info@studioverdi.it", utente.Email);
     }

@@ -90,6 +90,7 @@ public static partial class ServiziCatalogo
 /// <summary>Una voce del catalogo che si può aggiungere a una regola per prodotto.</summary>
 public sealed record VoceCatalogo(
     string Chiave, int ProdottoId, int? VarianteId, string NomeProdotto, string NomeVariante, string Etichetta,
-    string Prezzo, bool FatturazioneAutomatica, IReadOnlyList<VarianteCatalogo> VariantiFatturazione, Servizio Servizio);
+    string Prezzo, bool FatturazioneAutomatica, IReadOnlyList<VarianteCatalogo> VariantiFatturazione, Servizio Servizio,
+    string? Url = null, string? Sku = null);
 
-public sealed record VarianteCatalogo(int VarianteId, string Etichetta, decimal Mesi, string Prezzo);
+public sealed record VarianteCatalogo(int VarianteId, string Etichetta, decimal Mesi, string Prezzo, string? Url = null, string? Sku = null);

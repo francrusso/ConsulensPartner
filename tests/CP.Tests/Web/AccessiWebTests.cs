@@ -288,7 +288,7 @@ public sealed partial class AccessiWebTests : IDisposable
         await _app.CreaUtente("partner@test.it", [Ruoli.Partner]);
         var c = _app.CreateClient();
         await c.Accedi("partner@test.it");
-        Assert.Contains("Il tuo portale partner", await c.GetStringAsync("/"));
+        Assert.Contains("Profilo non collegato", await c.GetStringAsync("/")); // accesso partner senza scheda collaboratore
         var r = await c.GetAsync("/Registro");
         Assert.Contains("/Account/AccessoNegato", r.RequestMessage!.RequestUri!.PathAndQuery);
     }

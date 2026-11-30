@@ -1,0 +1,9 @@
+@model CP.Web.Infrastruttura.Portale
+@{
+    ViewData["Title"] = "Portale partner";
+}
+<partial name="_NavPortale" model="Model" />
+<section class="card radius-15 p-4">
+    <h1 class="h5 mb-2">Nessuna sezione abilitata</h1>
+    <p class="text-body-secondary mb-0">@(Model.Collaboratore.Attivo ? "Per questo profilo non è abilitata nessuna sezione del portale: contatta Consulens." : "Il profilo è sospeso: contatta Consulens.")</p>
+</section>
