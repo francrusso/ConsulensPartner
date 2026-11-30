@@ -53,6 +53,9 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     /// <summary>Campagne Revolut senza PHP nostro: codici come coupon nativi di WooCommerce (fase 10). Letto la prima volta che serve.</summary>
     public bool CampagneNative { get; set; }
 
+    /// <summary>"App:UrlPubblico" (l'indirizzo pubblico del portale), se un test lo imposta. Letto la prima volta che serve.</summary>
+    public string? UrlPubblico { get; set; }
+
     public const string SegretoWoo = "segreto-webhook-woo";
     public const string SegretoStripe = "whsec_segreto_di_test";
     /// <summary>Il sito della landing Revolut, l'unico da cui il questionario accetta richieste nei test.</summary>
@@ -72,11 +75,14 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.UseSetting("WooCommerce:SegretoWebhook", SegretoWoo);
         builder.UseSetting("Stripe:SegretoWebhook", SegretoStripe);
         builder.UseSetting("Questionario:Origini:0", OrigineLanding);
+        if (UrlPubblico is not null) builder.UseSetting("App:UrlPubblico", UrlPubblico);
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
-            services.AddDbContext<AppDbContext>(o => o.UseSqlite(_conn));
+            // Come SQL Server in produzione: strategia con nuovi tentativi, così una transazione aperta fuori dalla
+            // strategia di esecuzione fallisce anche qui (SQLite da solo non se ne accorgerebbe).
+            services.AddDbContext<AppDbContext>(o => o.UseSqlite(_conn, s => s.ExecutionStrategy(d => new TentativiComeSqlServer(d))));
             services.RemoveAll<CP.Infrastructure.Email.IInvioEmail>();
             services.AddSingleton<CP.Infrastructure.Email.IInvioEmail>(Email);
             // Nessuna chiamata a ActiveCampaign né a WooCommerce durante i test.
@@ -254,6 +260,16 @@ public sealed class EmailFinte : CP.Infrastructure.Email.IInvioEmail
     public (string A, string Oggetto, string Html) Ultima(string oggetto) =>
         Inviate.LastOrDefault(m => m.Oggetto == oggetto) is { A: not null } m
             ? m : throw new InvalidOperationException($"Nessuna email \"{oggetto}\". Arrivate: {string.Join(" | ", Inviate.Select(x => x.Oggetto))}");
+}
+
+/// <summary>
+/// Strategia di esecuzione "con nuovi tentativi" come quella di SQL Server (<c>EnableRetryOnFailure</c>), senza ritentare davvero:
+/// serve perché EF rifiuti, come in produzione, le transazioni aperte a mano fuori dalla strategia.
+/// </summary>
+public sealed class TentativiComeSqlServer(Microsoft.EntityFrameworkCore.Storage.ExecutionStrategyDependencies d)
+    : Microsoft.EntityFrameworkCore.Storage.ExecutionStrategy(d, maxRetryCount: 1, maxRetryDelay: TimeSpan.Zero)
+{
+    protected override bool ShouldRetryOn(Exception exception) => false;
 }
 
 /// <summary>ActiveCampaign finto: raccoglie i contatti inviati; con <see cref="Errore"/> impostato fallisce con quel messaggio.</summary>

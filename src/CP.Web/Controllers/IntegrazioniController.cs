@@ -50,7 +50,7 @@ public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce 
     {
         string? verificaWoo = null, erroreWoo = null, verificaStripe = null, erroreStripe = null, erroreWebhook = null;
         IReadOnlyList<WebhookNegozio>? statoWebhook = null;
-        var basso = $"{Request.Scheme}://{Request.Host}";
+        var basso = IndirizzoPortale;
         var indirizzoWebhook = webhook.Indirizzo(basso);
         if (verifica && woo.Configurato)
         {
@@ -100,7 +100,7 @@ public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce 
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = Policy.Integrazioni)]
     public async Task<IActionResult> AllineaWebhook(string indirizzo)
     {
-        var atteso = webhook.Indirizzo($"{Request.Scheme}://{Request.Host}");
+        var atteso = webhook.Indirizzo(IndirizzoPortale);
         if (!string.Equals(indirizzo, atteso, StringComparison.Ordinal))
         {
             Errore("L'indirizzo dei webhook è cambiato nel frattempo: ricontrollalo e riprova.");

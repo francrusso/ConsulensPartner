@@ -47,7 +47,7 @@ come un invito: la password si sceglie da "Password dimenticata?" (con le email 
 | `ConnectionStrings:Default` | `Data Source=…` = SQLite in locale; altrimenti SQL Server (es. `Server=…;Database=ConsulensPartner;…`). Obbligatoria. |
 | `Seed:Amministratore:Email`, `Password`, `Nome` | Super amministratore creato all'avvio se non esiste (ha anche il ruolo Staff). |
 | `Email:Host`, `Porta` (587), `Ssl` (true), `Utente`, `Password`, `Mittente`, `NomeMittente` | Server SMTP per inviti, recupero password e cambio email. Senza `Host` e `Mittente` le email sono spente e i link compaiono a schermo (inviti) o nel log (recupero). `System.Net.Mail` non supporta il TLS implicito della porta 465: usare la 587 (STARTTLS). |
-| `App:UrlPubblico` | Indirizzo pubblico usato nei link delle email. In produzione è obbligatorio di fatto: non ci si fida dell'header `Host`. |
+| `App:UrlPubblico` | Indirizzo pubblico del portale, usato nei link delle email, come indirizzo dei webhook creati dal portale (se non c'è `WooCommerce:IndirizzoWebhook`) e nello script del questionario da incollare nella landing. In produzione è obbligatorio di fatto: non ci si fida dell'header `Host`. |
 | `Database:ApplicaMigrazioni` | `true` = prepara lo schema all'avvio anche fuori da Development. |
 | `Archivio:Percorso` | Cartella dei documenti caricati (PDF dei contratti, materiali), fuori da `wwwroot`. Predefinita: `src/CP.Web/App_Data/archivio`. |
 | `WooCommerce:Url`, `ChiaveConsumatore`, `SegretoConsumatore` | API REST di WooCommerce (https), con una chiave di un utente che gestisce WooCommerce in lettura e scrittura: catalogo dei prodotti (in memoria 30 minuti), pubblicazione dei coupon, sincronizzazione di coupon e collaboratori. Senza, i prodotti si aggiungono a mano e i coupon non si pubblicano su WooCommerce. Chiave e segreto solo negli user-secrets. |
@@ -118,6 +118,13 @@ dotnet test ConsulensPartner.sln
   `factory.CreaAmministratore(email)`, `CreaStaff(email, permessi…)` e `CreaUtente(...)` creano gli utenti,
   `client.Accedi(email)` fa il login, `client.InviaForm(pagina, azione, campi)` legge il token antiforgery e invia il
   form. Gli errori del server finiscono in `factory.ErroriServer`.
+- **Come SQL Server, anche su SQLite.** L'`AppFactory` usa una strategia di esecuzione "con nuovi tentativi"
+  (`TentativiComeSqlServer`), come `EnableRetryOnFailure` in produzione: una transazione aperta a mano fuori da
+  `CreateExecutionStrategy()` fa fallire il test, invece di fallire solo sul server. Per le transazioni c'è
+  `db.InTransazioneAsync(...)`. `tests/CP.Tests/Infrastructure/SqlServerModelloTests.cs` genera lo script di
+  creazione per SQL Server e controlla sul modello i limiti che SQLite non ha: niente indici o chiavi su colonne
+  `(max)` e niente percorsi doppi o circolari di cancellazioni a cascata.
+- `wordpress/test`: il plugin PHP, con `node wordpress/test/esegui.mjs` (vedi `wordpress/README.md`).
 
 ## Regole del progetto
 

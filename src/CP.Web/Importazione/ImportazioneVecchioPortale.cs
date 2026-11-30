@@ -380,46 +380,54 @@ public sealed class ImportazioneVecchioPortale(AppDbContext db, UserManager<Appl
                 scritti.Add(f.ChiaveNuova);
             }
 
-            await using var transazione = await db.Database.BeginTransactionAsync(ct);
-            db.Collaboratori.AddRange(p.Collaboratori);
-            db.RegoleEconomiche.AddRange(p.Regole);
-            db.Contratti.AddRange(p.Contratti);
-            db.Coupon.AddRange(p.Coupon);
-            db.Vendite.AddRange(p.Vendite);
-            db.Commissioni.AddRange(p.Commissioni);
-            db.Segnalazioni.AddRange(p.Segnalazioni);
-            db.Materiali.AddRange(p.Materiali);
-            db.Campagne.AddRange(p.Campagne);
-            db.ConsegneCodici.AddRange(p.Consegne);
-            db.LottiCodici.AddRange(p.Lotti);
-            db.CodiciCampagna.AddRange(p.Codici);
-            db.OperazioniCampagna.AddRange(p.Operazioni);
-            db.Registro.AddRange(p.Registro);
-            await db.SaveChangesAsync(ct);
-
-            foreach (var u in p.Utenti)
+            // Su SQL Server i nuovi tentativi automatici vogliono la transazione dentro la strategia di esecuzione (aperta a
+            // mano, EF la rifiuta al primo salvataggio). Se la connessione cade a metà si riparte da capo, con il contesto vuoto.
+            await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
             {
-                if (await utenti.FindByEmailAsync(u.Email) is not null)
+                db.ChangeTracker.Clear();
+                var avvisi = new List<string>();
+                await using var transazione = await db.Database.BeginTransactionAsync(ct);
+                db.Collaboratori.AddRange(p.Collaboratori);
+                db.RegoleEconomiche.AddRange(p.Regole);
+                db.Contratti.AddRange(p.Contratti);
+                db.Coupon.AddRange(p.Coupon);
+                db.Vendite.AddRange(p.Vendite);
+                db.Commissioni.AddRange(p.Commissioni);
+                db.Segnalazioni.AddRange(p.Segnalazioni);
+                db.Materiali.AddRange(p.Materiali);
+                db.Campagne.AddRange(p.Campagne);
+                db.ConsegneCodici.AddRange(p.Consegne);
+                db.LottiCodici.AddRange(p.Lotti);
+                db.CodiciCampagna.AddRange(p.Codici);
+                db.OperazioniCampagna.AddRange(p.Operazioni);
+                db.Registro.AddRange(p.Registro);
+                await db.SaveChangesAsync(ct);
+
+                foreach (var u in p.Utenti)
                 {
-                    p.Avvisi.Add($"utente {u.Email}: esiste già (creato all'avvio), resta quello.");
-                    continue;
+                    if (await utenti.FindByEmailAsync(u.Email) is not null)
+                    {
+                        avvisi.Add($"utente {u.Email}: esiste già (creato all'avvio), resta quello.");
+                        continue;
+                    }
+                    var utente = new ApplicationUser
+                    {
+                        Id = u.Id, UserName = u.Email, Email = u.Email, EmailConfirmed = u.Confermato, Nome = u.Nome, Attivo = u.Attivo,
+                        CollaboratoreId = u.CollaboratoreId, Funzione = u.Funzione, CreatoIl = u.CreatoIl, UltimoAccessoIl = u.UltimoAccessoIl,
+                        PasswordHash = u.HashPassword, LockoutEnabled = true,
+                    };
+                    Controlla(await utenti.CreateAsync(utente), u.Email);
+                    var ruoli = new List<string>();
+                    if (u.Amministratore) ruoli.Add(Ruoli.Amministratore);
+                    if (u.Staff) ruoli.Add(Ruoli.Staff);
+                    if (u.Partner) ruoli.Add(Ruoli.Partner);
+                    Controlla(await utenti.AddToRolesAsync(utente, ruoli), u.Email);
+                    if (u.Permessi.Count > 0)
+                        Controlla(await utenti.AddClaimsAsync(utente, u.Permessi.Select(x => new Claim(ClaimsPersonalizzati.Permesso, x.ToString()))), u.Email);
                 }
-                var utente = new ApplicationUser
-                {
-                    Id = u.Id, UserName = u.Email, Email = u.Email, EmailConfirmed = u.Confermato, Nome = u.Nome, Attivo = u.Attivo,
-                    CollaboratoreId = u.CollaboratoreId, Funzione = u.Funzione, CreatoIl = u.CreatoIl, UltimoAccessoIl = u.UltimoAccessoIl,
-                    PasswordHash = u.HashPassword, LockoutEnabled = true,
-                };
-                Controlla(await utenti.CreateAsync(utente), u.Email);
-                var ruoli = new List<string>();
-                if (u.Amministratore) ruoli.Add(Ruoli.Amministratore);
-                if (u.Staff) ruoli.Add(Ruoli.Staff);
-                if (u.Partner) ruoli.Add(Ruoli.Partner);
-                Controlla(await utenti.AddToRolesAsync(utente, ruoli), u.Email);
-                if (u.Permessi.Count > 0)
-                    Controlla(await utenti.AddClaimsAsync(utente, u.Permessi.Select(x => new Claim(ClaimsPersonalizzati.Permesso, x.ToString()))), u.Email);
-            }
-            await transazione.CommitAsync(ct);
+                await transazione.CommitAsync(ct);
+                p.Avvisi.AddRange(avvisi);
+            });
         }
         catch
         {

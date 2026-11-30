@@ -114,7 +114,7 @@ public sealed class CampagneController(AppDbContext db, ServizioCampagne servizi
         {
             Eliminate = eliminate,
             ScriptQuestionario = opzioni.Value.Nativa
-                ? $"<script src=\"{Request.Scheme}://{Request.Host}/js/questionario-revolut.js\" data-assistenza=\"\" defer></script>" : null,
+                ? $"<script src=\"{IndirizzoPortale}/js/questionario-revolut.js\" data-assistenza=\"\" defer></script>" : null,
             OriginiQuestionario = Questionario.Origini(configurazione),
             Righe = campagne.Select(c =>
             {

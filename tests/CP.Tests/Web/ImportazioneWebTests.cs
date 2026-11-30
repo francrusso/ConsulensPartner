@@ -231,6 +231,20 @@ public sealed class ImportazioneWebTests : IDisposable
     }
 
     [Fact]
+    public async Task Nei_test_una_transazione_aperta_a_mano_fallisce_come_su_SQL_Server()
+    {
+        // La protezione dell'AppFactory: senza la strategia di esecuzione EF rifiuta il salvataggio, come in produzione.
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _app.ConDb(async db =>
+        {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            db.Collaboratori.Add(new CP.Domain.Collaboratori.Collaboratore("Prova", "prova@test.it", CP.Domain.Collaboratori.TipoCollaboratore.Partner,
+                CP.Domain.Collaboratori.Collaboratore.SezioniPredefinite, null, DateTime.UtcNow));
+            return await db.SaveChangesAsync();
+        }));
+        Assert.Contains("does not support user-initiated transactions", ex.Message);
+    }
+
+    [Fact]
     public async Task La_prova_a_vuoto_converte_tutto_senza_toccare_il_database()
     {
         Esportazione();

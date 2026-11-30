@@ -387,6 +387,18 @@ public sealed class IntegrazioniWebTests : IDisposable
         Assert.Equal(valido, WebhookWooCommerce.IndirizzoValido(indirizzo));
 
     [Fact]
+    public async Task Con_l_indirizzo_pubblico_configurato_webhook_e_script_della_landing_non_dipendono_dalla_richiesta()
+    {
+        using var app = new AppFactory { UrlPubblico = "https://partner.esempio.it/", CampagneNative = true };
+        var email = $"admin{Guid.NewGuid():N}@test.it";
+        await app.CreaAmministratore(email);
+        var c = app.CreateClient();
+        await c.Accedi(email);
+        Assert.Contains("https://partner.esempio.it/api/webhooks/woocommerce", await (await c.GetAsync("/Integrazioni")).Testo());
+        Assert.Contains("<script src=\"https://partner.esempio.it/js/questionario-revolut.js\"", await (await c.GetAsync("/Campagne")).Testo());
+    }
+
+    [Fact]
     public async Task Il_webhook_di_WooCommerce_rifiuta_le_firme_sbagliate_e_risponde_al_ping()
     {
         var client = _app.CreateClient();
