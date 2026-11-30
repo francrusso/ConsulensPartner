@@ -68,6 +68,8 @@ internal sealed class CodiceCampagnaConfiguration : IEntityTypeConfiguration<Cod
         b.Property(x => x.CodiceProtetto).HasMaxLength(600);
         b.Property(x => x.Nota).HasMaxLength(CodiceCampagna.LunghezzaNota).IsRequired();
         b.Property(x => x.ErroreTag).HasMaxLength(CodiceCampagna.LunghezzaErroreTag);
+        b.Property(x => x.RichiestaQuestionario).HasMaxLength(40);
+        b.Property(x => x.RegimeQuestionario).HasMaxLength(20);
         b.Ignore(x => x.Usato);
         b.Ignore(x => x.Eliminato);
         // L'ultima lettura dal plugin, in colonne: prove e acquisti si filtrano e paginano nel database.

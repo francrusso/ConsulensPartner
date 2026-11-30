@@ -9,6 +9,7 @@ using CP.Web.Infrastruttura;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CP.Web.Controllers;
 
@@ -18,6 +19,9 @@ public sealed class CampagneViewModel
 {
     public required List<RigaCampagna> Righe { get; init; }
     public bool Eliminate { get; init; }
+    /// <summary>Modalità nativa: il codice da incollare nella landing per il questionario, e da quali siti è ammesso.</summary>
+    public string? ScriptQuestionario { get; init; }
+    public IReadOnlyList<string> OriginiQuestionario { get; init; } = [];
 }
 
 public sealed class CampagnaForm
@@ -48,7 +52,8 @@ public sealed class SchedaCampagnaForm
     public required List<(Guid Id, string Nome)> Partner { get; init; }
 }
 
-public sealed record RigaLotto(LottoCodici Lotto, int Usati);
+/// <summary>Un lotto con i codici usati e quelli di cui il portale non ha il testo (vecchi lotti: senza, non diventano coupon nativi).</summary>
+public sealed record RigaLotto(LottoCodici Lotto, int Usati, int SenzaTesto = 0);
 
 public sealed class DettaglioCampagnaViewModel
 {
@@ -93,7 +98,8 @@ public sealed class ModificaElementoViewModel
 /// cambiamento passa da WooCommerce (plugin Consulens Partner Campaigns) prima di valere. Permesso "Coupon e campagne".
 /// </summary>
 [Authorize(Policy = Policy.Coupon)]
-public sealed class CampagneController(AppDbContext db, ServizioCampagne servizio, IClienteWooCommerce woo, TimeProvider orologio) : AppController
+public sealed class CampagneController(AppDbContext db, ServizioCampagne servizio, IClienteWooCommerce woo, TimeProvider orologio,
+    IOptions<OpzioniCampagne> opzioni, IConfiguration configurazione) : AppController
 {
     public const int PerPagina = 100;
 
@@ -107,6 +113,9 @@ public sealed class CampagneController(AppDbContext db, ServizioCampagne servizi
         return View(new CampagneViewModel
         {
             Eliminate = eliminate,
+            ScriptQuestionario = opzioni.Value.Nativa
+                ? $"<script src=\"{Request.Scheme}://{Request.Host}/js/questionario-revolut.js\" data-assistenza=\"\" defer></script>" : null,
+            OriginiQuestionario = Questionario.Origini(configurazione),
             Righe = campagne.Select(c =>
             {
                 var suoi = lotti.Where(l => l.CampagnaId == c.Id).Select(l => l.Id).ToHashSet();
@@ -141,13 +150,15 @@ public sealed class CampagneController(AppDbContext db, ServizioCampagne servizi
         var idLotti = lotti.Select(l => l.Id).ToList();
         var usati = await db.CodiciCampagna.AsNoTracking().Where(k => idLotti.Contains(k.LottoId) && k.Utilizzo.OrdineProvaId > 0)
             .GroupBy(k => k.LottoId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
+        var senzaTesto = await db.CodiciCampagna.AsNoTracking().Where(k => idLotti.Contains(k.LottoId) && k.CodiceProtetto == null && k.EliminatoIl == null)
+            .GroupBy(k => k.LottoId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
         var consegne = new List<ProgressoConsegna>();
         foreach (var k in await db.ConsegneCodici.AsNoTracking().Where(x => x.CampagnaId == id).OrderByDescending(x => x.CreatoIl).Select(x => x.Id).ToListAsync())
             consegne.Add(await servizio.ProgressoAsync(k));
         return View(new DettaglioCampagnaViewModel
         {
             Campagna = c, Partner = await db.Collaboratori.AsNoTracking().Where(x => x.Id == c.PartnerId).Select(x => x.Nome).FirstOrDefaultAsync() ?? "?",
-            Lotti = lotti.Select(l => new RigaLotto(l, usati.GetValueOrDefault(l.Id))).ToList(), Consegne = consegne, Eliminati = eliminati,
+            Lotti = lotti.Select(l => new RigaLotto(l, usati.GetValueOrDefault(l.Id), senzaTesto.GetValueOrDefault(l.Id))).ToList(), Consegne = consegne, Eliminati = eliminati,
             InSospeso = await db.OperazioniCampagna.AsNoTracking().FirstOrDefaultAsync(o => o.CampagnaId == id && o.Stato == StatoOperazione.InAttesa),
             WooCommerce = woo.Configurato,
         });

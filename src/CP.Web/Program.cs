@@ -57,6 +57,9 @@ builder.Services.Configure<WebEncoderOptions>(o => o.TextEncoderSettings = new T
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddMemoryCache(o => o.SizeLimit = 5000);
 builder.Services.AddLimitiRichieste();
+// Il questionario Revolut è chiamato dalla landing del negozio: solo da quelle origini (decisione 8).
+builder.Services.AddCors(o => o.AddPolicy(CP.Web.Controllers.Questionario.Cors, p => p
+    .WithOrigins(CP.Web.Controllers.Questionario.Origini(builder.Configuration)).WithMethods("POST").WithHeaders("Content-Type")));
 builder.Services.AddScoped<UtenteCorrente>();
 builder.Services.AddScoped<RegistroAttivita>();
 builder.Services.AddScoped<ServizioAccessi>();
@@ -139,6 +142,7 @@ if (!app.Environment.IsDevelopment())
 
 app.UseIntestazioniSicurezza();
 app.UseRouting();
+app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();

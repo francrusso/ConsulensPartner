@@ -26,12 +26,14 @@ public sealed class CampagneNative(IClienteWooCommerce woo, TimeProvider orologi
     /// <summary>
     /// Il coupon nativo di un codice. Un codice non utilizzabile (campagna, lotto o codice disattivati o eliminati,
     /// codice revocato) "scade ieri": WooCommerce non accetta più nuovi utilizzi, come per i coupon partner disattivati.
+    /// Così anche un codice con la prova già confermata: il giorno del cambio i vecchi codici usati col plugin diventano
+    /// coupon nativi con zero utilizzi, e altrimenti si potrebbero usare un'altra volta.
     /// Senza <paramref name="testo"/> è un aggiornamento: il codice non cambia.
     /// </summary>
     internal static JsonObject Coupon(CodiceCampagna c, string? testo, LottoCodici l, Campagna k, DateTime adesso)
     {
         var prove = k.Configurazione.ProdottiProva;
-        var scadenza = c.Utilizzabile(l, k) ? c.ScadenzaEffettiva(l) : adesso.Date.AddDays(-1);
+        var scadenza = c.Utilizzabile(l, k) && !c.Utilizzo.AcquistoConfermato ? c.ScadenzaEffettiva(l) : adesso.Date.AddDays(-1);
         var o = new JsonObject
         {
             ["discount_type"] = "percent",
@@ -172,7 +174,8 @@ public sealed class CampagneNative(IClienteWooCommerce woo, TimeProvider orologi
             var cognome = billing.ValueKind == JsonValueKind.Object ? Testo(billing, "last_name") ?? "" : "";
             var email = billing.ValueKind == JsonValueKind.Object ? Testo(billing, "email") ?? "" : "";
             var cliente = Lungo(o, "customer_id");
-            var richiesta = Meta(o, "_consulens_revolut_request") ?? "";
+            // La richiesta la portava l'ordine (plugin); senza PHP viene dal questionario della landing.
+            var richiesta = Meta(o, "_consulens_revolut_request") ?? c.RichiestaQuestionario ?? "";
 
             // Conversione: un ordine successivo dello stesso cliente con un piano della campagna, non fallito.
             var creata = Data(o, "date_created_gmt");
@@ -186,7 +189,7 @@ public sealed class CampagneNative(IClienteWooCommerce woo, TimeProvider orologi
             {
                 OrdineProvaId = Lungo(o, "id"), ClienteId = cliente, ClienteNome = $"{nome} {cognome}".Trim(), ClienteNomeProprio = nome,
                 ClienteCognome = cognome, ClienteEmail = email, Regime = regime, ProvaPagata = pagata,
-                AperturaInclusa = richiesta == "Apertura Partita IVA", TipoRichiesta = richiesta, InizioProva = inizio, FineProva = fine,
+                AperturaInclusa = richiesta == CodiceCampagna.RichiestaApertura, TipoRichiesta = richiesta, InizioProva = inizio, FineProva = fine,
                 AperturaPagata = false, OrdinePianoId = piano.ValueKind == JsonValueKind.Object ? Lungo(piano, "id") : 0,
                 PianoPagato = statoPiano is not null && Pagati.Contains(statoPiano), StatoOrdineProva = stato, StatoOrdinePiano = statoPiano,
                 TotaleProva = Testo(o, "total"), TotalePiano = piano.ValueKind == JsonValueKind.Object ? Testo(piano, "total") : null, ScadeIl = scade,

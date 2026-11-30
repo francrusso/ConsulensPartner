@@ -10,6 +10,26 @@
     </div>
 </div>
 
+@if (Model.ScriptQuestionario is { } script)
+{
+    <section class="card radius-15 p-3 p-md-4 mb-3">
+        <h2 class="h6 mb-1">Questionario della landing</h2>
+        <p class="small text-body-secondary mb-2">
+            Incolla questa riga in un widget HTML di Elementor nella landing Revolut, al posto del vecchio questionario: il cliente
+            risponde, il portale verifica il codice e lo script porta al checkout con la prova a 0 €. In <code>data-assistenza</code>
+            va la pagina di contatto per chi non sa che regime scegliere.
+        </p>
+        <div class="d-flex gap-2 align-items-start">
+            <code class="small d-block flex-grow-1 text-break">@script</code>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-copia="@script" title="Copia"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button>
+        </div>
+        <p class="small text-body-secondary mb-0 mt-2">
+            Funziona solo nelle pagine di: @(Model.OriginiQuestionario.Count > 0 ? string.Join(", ", Model.OriginiQuestionario) : "nessun sito")
+            (<code>Questionario:Origini</code>; se manca, il sito del negozio).
+        </p>
+    </section>
+}
+
 <section class="customer-directory">
     <div class="d-flex justify-content-end mb-2">
         <a asp-action="Index" asp-route-eliminate="@(!Model.Eliminate)" class="small">@(Model.Eliminate ? "Nascondi le eliminate" : "Mostra anche le eliminate")</a>

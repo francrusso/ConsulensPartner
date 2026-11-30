@@ -150,6 +150,30 @@ public sealed class IntegrazioniWebTests : IDisposable
     }
 
     [Fact]
+    public async Task Prima_del_cambio_si_riscrivono_su_WooCommerce_tutti_i_coupon_partner()
+    {
+        var c = await Admin();
+        var mario = await Collaboratore();
+        await c.InviaFormMultiplo("/Coupon/Nuovo", "/Coupon/Nuovo", Form(mario.Id, "ROSSI10"));
+        await c.InviaFormMultiplo("/Coupon/Nuovo", "/Coupon/Nuovo", Form(mario.Id, "ROSSI20"));
+        await c.InviaFormMultiplo("/Coupon/Nuovo", "/Coupon/Nuovo", Form(mario.Id, "SOLOSTRIPE", Piattaforma.Stripe));
+        var spento = (await CouponDb("ROSSI20")).Id;
+        await c.InviaForm($"/Coupon/Modifica/{spento}", $"/Coupon/Disattiva/{spento}", []);
+        var prima = _app.Woo.Scritture.Count;
+
+        var r = await c.InviaForm("/Coupon", "/Coupon/Ripubblica", []);
+        Assert.Contains("Coupon riscritti su WooCommerce: 1 attivi e 1 disattivati.", await r.Testo());
+        var scritte = _app.Woo.Scritture.Skip(prima).ToList();
+        Assert.Equal(2, scritte.Count);
+        // Quello attivo con i campi nativi e la policy, senza scadenza; quello disattivato resta scaduto. Solo Stripe: non si tocca.
+        var attivo = JsonDocument.Parse(scritte.Single(s => s.Corpo.Contains("_consulens_coupon_policy")).Corpo).RootElement;
+        Assert.Equal(("percent", "10.00", ""), (attivo.GetProperty("discount_type").GetString(), attivo.GetProperty("amount").GetString(), attivo.GetProperty("date_expires").GetString()));
+        var scaduto = JsonDocument.Parse(scritte.Single(s => !s.Corpo.Contains("_consulens_coupon_policy")).Corpo).RootElement;
+        Assert.Equal(DateTime.UtcNow.AddDays(-1).Date, DateTime.Parse(scaduto.GetProperty("date_expires").GetString()!, null, System.Globalization.DateTimeStyles.AdjustToUniversal).Date);
+        Assert.All(scritte, s => Assert.Equal("PUT", s.Metodo));
+    }
+
+    [Fact]
     public async Task Un_coupon_senza_storico_si_elimina_anche_dalle_piattaforme()
     {
         var c = await Admin();
@@ -337,6 +361,20 @@ public sealed class IntegrazioniWebTests : IDisposable
         r = await c.InviaForm("/Integrazioni?verifica=true", "/Integrazioni/AllineaWebhook", new() { ["indirizzo"] = "https://altrove.test/api/webhooks/woocommerce" });
         Assert.Contains("è cambiato nel frattempo", await r.Testo());
         Assert.Equal(prima, _app.Woo.Scritture.Count);
+    }
+
+    [Fact]
+    public async Task Con_i_plugin_il_questionario_del_portale_non_risponde_e_le_origini_vengono_dal_negozio()
+    {
+        // Modalità Plugin (quella di oggi): il questionario lo fa ancora il plugin.
+        var r = await _app.CreateClient().PostAsync("/api/questionario-revolut",
+            new StringContent("""{"code":"REV-SABCDEFGHJK","need":"switch","selection":"ordinario"}""", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Contains("Questionario non disponibile", await r.Content.ReadAsStringAsync());
+
+        var config = Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(
+            new Microsoft.Extensions.Configuration.ConfigurationBuilder(),new Dictionary<string, string?> { ["WooCommerce:Url"] = "https://consulens.online/negozio/" }).Build();
+        Assert.Equal(["https://consulens.online"], CP.Web.Controllers.Questionario.Origini(config));
     }
 
     [Theory]

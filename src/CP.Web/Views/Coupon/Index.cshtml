@@ -9,9 +9,14 @@
 }
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Coupon</h1>
-    <form asp-controller="Coupon" asp-action="Sincronizza" method="post">
-        <button type="submit" class="btn btn-outline-primary btn-sm"><i class="ri-refresh-line" aria-hidden="true"></i> Importa da WooCommerce e Stripe</button>
-    </form>
+    <div class="d-flex flex-wrap gap-2">
+        <form asp-controller="Coupon" asp-action="Sincronizza" method="post">
+            <button type="submit" class="btn btn-outline-primary btn-sm"><i class="ri-refresh-line" aria-hidden="true"></i> Importa da WooCommerce e Stripe</button>
+        </form>
+        <form asp-controller="Coupon" asp-action="Ripubblica" method="post" onsubmit="return confirm('Riscrivere su WooCommerce tutti i coupon partner del portale? Serve prima di spegnere i plugin (guida al cambio).');">
+            <button type="submit" class="btn btn-outline-secondary btn-sm" title="Prima di spegnere connettore e CCM: i campi nativi di WooCommerce tornano a rispecchiare il portale"><i class="ri-upload-2-line" aria-hidden="true"></i> Riscrivi tutti su WooCommerce</button>
+        </form>
+    </div>
 </div>
 
 <section class="customer-directory">

@@ -235,6 +235,17 @@ public sealed class CouponController(AppDbContext db, ServizioCoupon servizio, S
         }
     }
 
+    /// <summary>Riscrive su WooCommerce tutti i coupon partner del portale (prima di spegnere i plugin, <c>docs/cambio-senza-php.md</c>).</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Ripubblica()
+    {
+        var (pubblicati, disattivati, errori) = await servizio.RipubblicaWooCommerceAsync(HttpContext.RequestAborted);
+        var testo = $"Coupon riscritti su WooCommerce: {pubblicati} attivi e {disattivati} disattivati.";
+        if (errori.Count == 0) Conferma(testo);
+        else Errore($"{testo} Non riusciti: {string.Join(" · ", errori.Take(10))}{(errori.Count > 10 ? $" (e altri {errori.Count - 10})" : "")}. Ripeti per riprovare.");
+        return RedirectToAction(nameof(Index));
+    }
+
     /// <summary>Importa i coupon partner di WooCommerce e Stripe (la sincronizzazione completa è nella pagina Integrazioni).</summary>
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Sincronizza()

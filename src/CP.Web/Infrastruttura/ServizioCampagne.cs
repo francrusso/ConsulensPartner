@@ -31,6 +31,9 @@ public sealed class OpzioniCampagne
     public bool Nativa => Modalita == ModalitaCampagne.Nativa;
 }
 
+/// <summary>Risposta del questionario della landing: la prova da mettere nel carrello, oppure la richiesta di assistenza.</summary>
+public sealed record EsitoQuestionario(bool Assistenza, string Messaggio, int? Prodotto, string Codice, int Mesi, string? Regime, bool Apertura);
+
 public sealed record ProgressoConsegna(ConsegnaCodici Consegna, IReadOnlyDictionary<PianoRevolut, int> Generati, int GeneratiTotale, int SincronizzatiTotale)
 {
     public int Totale => Consegna.Totale;
@@ -413,6 +416,7 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
         var idCampagne = lotti.Values.Select(l => l.CampagnaId).Distinct().ToList();
         var campagne = await db.Campagne.Where(k => idCampagne.Contains(k.Id)).ToDictionaryAsync(k => k.Id, ct);
         var id = CampagneNative.Lungo(ordine, "id");
+        var primaProva = codici.ToDictionary(c => c.Id, c => c.Utilizzo.OrdineProvaId);
         foreach (var gruppo in codici.GroupBy(c => lotti[c.LottoId].CampagnaId))
         {
             var k = campagne[gruppo.Key];
@@ -422,8 +426,56 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
             nativa.Applica(k, lotti, gruppo.ToList(), ordini);
         }
         await db.SaveChangesAsync(ct);
+        // Chi evade l'ordine in WooCommerce deve sapere se aprire la Partita IVA: la risposta del questionario diventa una
+        // nota dell'ordine di prova, la prima volta che il portale lo vede (prima lo mostrava il plugin).
+        foreach (var c in codici.Where(c => primaProva[c.Id] == 0 && c.Utilizzo.OrdineProvaId > 0 && c.RichiestaQuestionario is not null))
+        {
+            var nota = $"Richiesta Revolut: {c.RichiestaQuestionario}, regime {c.RegimeQuestionario} (dal questionario del portale).";
+            try { await woo.ScriviAsync(HttpMethod.Post, $"orders/{c.Utilizzo.OrdineProvaId}/notes", new { note = nota, customer_note = false }, ct); }
+            catch (ErroreWooCommerce ex) { logger.LogWarning("Nota della richiesta Revolut non scritta sull'ordine {Ordine}: {Errore}", c.Utilizzo.OrdineProvaId, ex.Message); }
+        }
         await tag.AssegnaAsync(ct);
         return codici.Count;
+    }
+
+    // ---------------------------------------------------------------- Questionario della landing (modalità nativa)
+
+    /// <summary>
+    /// Il questionario della landing Revolut (decisione 8, prima <c>cpc_questionnaire_result</c> nel plugin): dal bisogno
+    /// (aprire la Partita IVA o cambiare commercialista), dal regime e dal codice ricava la prova gratuita. Non prenota né
+    /// consuma il codice (lo fa il checkout, dove il coupon vale una volta); ne ricorda solo la risposta. Per codici
+    /// inesistenti, usati, scaduti o disattivati il messaggio è lo stesso.
+    /// </summary>
+    public async Task<EsitoQuestionario> QuestionarioAsync(string? codice, string? bisogno, string? scelta, CancellationToken ct = default)
+    {
+        const string incompleto = "Completa le risposte prima di continuare.";
+        const string nonDisponibile = "Codice Revolut non disponibile, già utilizzato o scaduto. Controlla il codice ricevuto via email.";
+        if (!opzioni.Value.Nativa) throw new DomainException("Questionario non disponibile.");
+        var regime = bisogno == "opening"
+            ? scelta switch { "company" => "semplificato", "professional" => "forfettario", "forfettario" => "forfettario", "semplificato" => "semplificato", _ => null }
+            : scelta;
+        if (bisogno is not ("opening" or "switch") || regime is not ("forfettario" or "semplificato" or "ordinario" or "unknown") || string.IsNullOrWhiteSpace(codice))
+            throw new DomainException(incompleto);
+        codice = codice.Trim().ToUpperInvariant();
+        if (codice.Length > 40 || !CodiciCampagna.Valido(codice)) throw new DomainException(nonDisponibile);
+        var impronta = CodiciCampagna.Impronta(codice);
+        var c = await db.CodiciCampagna.FirstOrDefaultAsync(x => x.Impronta == impronta, ct);
+        var l = c is null ? null : await db.LottiCodici.FirstOrDefaultAsync(x => x.Id == c.LottoId, ct);
+        var k = l is null ? null : await db.Campagne.FirstOrDefaultAsync(x => x.Id == l.CampagnaId, ct);
+        if (c is null || l is null || k is null || c.Usato || !c.Utilizzabile(l, k) || c.IdCouponWoo is null
+            || (c.ScadenzaEffettiva(l) is { } scade && scade <= Adesso))
+            throw new DomainException(nonDisponibile);
+        if (regime == "unknown")
+            return new EsitoQuestionario(true, "Ti aiutiamo a individuare il percorso corretto. Contatta il team Consulens prima di procedere: il tuo codice non è stato utilizzato.",
+                null, codice, 0, null, false);
+        var prove = k.Configurazione.ProdottiProva;
+        var prodotto = regime switch { "forfettario" => prove.Forfettario, "semplificato" => prove.Semplificato, _ => prove.Ordinario };
+        var mesi = regime == "forfettario" ? 6 : 3;
+        var titolo = UtilizzoCodice.NomeRegime(regime) is var n ? $"Regime {n}" : "";
+        var apertura = bisogno == "opening";
+        c.RispostaQuestionario(apertura, regime, Adesso);
+        await db.SaveChangesAsync(ct);
+        return new EsitoQuestionario(false, $"{mesi} mesi di {titolo}{(apertura ? " + Apertura Partita IVA" : "")}", prodotto, codice, mesi, titolo, apertura);
     }
 
     /// <summary>Revoca un codice non ancora usato (WooCommerce rifiuta se è già associato a un ordine).</summary>

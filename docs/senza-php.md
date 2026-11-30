@@ -26,7 +26,8 @@ coupon e abbonamenti in modo che WooCommerce faccia da solo la cosa giusta, e do
 | Filtro dei webhook (solo ordini affiliati) | I webhook, creati dal portale, mandano **tutti** gli ordini: il portale scarta subito quelli senza coupon partner né attribuzione, senza conservarne il contenuto. |
 | Codici Revolut: tabella locale con le sole impronte, coupon virtuale, prenotazione atomica, limite ai tentativi | Ogni codice è un **coupon nativo** monouso (100% sui prodotti di prova, un utilizzo, scadenza) creato dal portale. Il testo del codice è visibile nell'admin di WooCommerce e non c'è il blocco dei tentativi: i codici nuovi hanno **10 caratteri casuali** dopo la lettera del piano (circa 2⁵⁰ combinazioni). |
 | Avvio e fine della prova, piano acquistato dopo | Il portale li ricava dagli ordini (webhook): ordine con il codice → prova avviata, con la durata del regime; piano acquistato dallo stesso cliente dopo la prova → conversione. |
-| Link `?revolut_code=` dalla landing | Il questionario del portale (decisione 8), che gira sulla landing del negozio, mette nel carrello la prova e applica il codice con le Store API di WooCommerce, poi porta al checkout. |
+| Link `?revolut_code=` dalla landing | Il questionario del portale (decisione 8): la landing incorpora `/js/questionario-revolut.js` (la riga da incollare in Elementor è nella pagina Campagne), che chiede al portale quale prova spetta (`POST /api/questionario-revolut`, solo dalle origini della landing e 30 richieste ogni 15 minuti per indirizzo), poi con le Store API mette la prova nel carrello, applica il codice e porta al checkout. Stesse domande, messaggi e classi CSS dello shortcode; `?revolut_code=` precompila il codice. |
+| Richiesta "Apertura Partita IVA" o "Cambio commercialista" sull'ordine | La tiene il portale sul codice (risposta del questionario) e la scrive come nota dell'ordine di prova la prima volta che lo vede. |
 | Abbonamento di prova a costo zero e scadenza via WP-Cron | Prodotti di prova semplici o abbonamenti nativi; la scadenza la segue il portale. |
 | Tag ActiveCampaign "Revolut" | Portale, che ha già ActiveCampaign: quando dagli ordini vede una prova confermata (pagata, avviata, non rimborsata) chiede il tag una volta per codice, e se ActiveCampaign non risponde riprova dopo 2, 4, 8… minuti fino a un giorno (`TagClientiRevolut`). Il tag cliente "Revolut" di AutomateWoo che il plugin metteva anche nel negozio (tassonomia `user_tag` di WordPress) non serve più (decisione dell'utente, 30/11/2026): basta quello di ActiveCampaign. |
 | Creazione dei webhook | Portale, con `POST /wc/v3/webhooks` intestati all'utente della chiave API. |
@@ -35,7 +36,7 @@ coupon e abbonamenti in modo che WooCommerce faccia da solo la cosa giusta, e do
 
 ## Il giorno del cambio
 
-Si fa dopo il passaggio, come previsto per il plugin ridotto: prima il portale pubblica i coupon nativi e i codici, poi si
+Passo per passo, con il ritorno indietro: `docs/cambio-senza-php.md`. In breve, si fa dopo il passaggio, come previsto per il plugin ridotto: prima il portale pubblica i coupon nativi e i codici, poi si
 disattivano i due plugin nostri e il CCM. I codici Revolut già distribuiti (da 6 caratteri) diventano coupon nativi con lo
 stesso testo; i nuovi lotti nascono da 10. Ritorno indietro: si riattivano i plugin vecchi, che trovano i loro dati intatti.
 
@@ -59,6 +60,7 @@ Negozio locale in `strumenti/negozio-prova` (WordPress Playground, WooCommerce s
 | Webhook creati **dal portale** (fase 10d): dalla pagina Integrazioni 4 creati e quello che aveva creato il connettore ("Consulens Portal - order.created") ripreso con indirizzo e segreto del portale; tutti e 5 attivi | ok |
 | Filtro degli ordini nel portale: un ordine senza coupon partner né codice arriva ed è scartato senza salvarlo (anche i `coupon.created` dei codici Revolut creati dal portale); la prova con il codice e il piano comprato dopo si salvano | ok |
 | Dai webhook, senza premere nulla: prova avviata (forfettario, 6 mesi), tag "Revolut" chiesto (in attesa: nella prova ActiveCampaign non era configurato) e conversione con il piano; gli eventi elaborati non conservano il contenuto | ok |
+| Questionario nella landing (pagina del negozio di prova con lo script, nel browser): codice precompilato dal link e tolto dall'indirizzo; "Voglio aprire Partita IVA" + forfettario → "6 mesi di Regime Forfettario + Apertura Partita IVA" dal portale (CORS); «Attiva prova gratuita» porta al checkout con la prova e il codice, totale 0 €; ordine #45 → il portale avvia la prova con la richiesta "Apertura Partita IVA" e la scrive come nota dell'ordine; il codice usato viene poi rifiutato | ok |
 | Abbonamenti e rinnovi | in attesa dello .zip di WooCommerce Subscriptions |
 
 Da notare: WooCommerce salva i codici in minuscolo (il portale li confronta senza distinguere maiuscole e minuscole) e
@@ -72,5 +74,5 @@ in Italia il checkout vuole la provincia.
 | 10b **(fatta il 30/11/2026)** | Coupon partner nativi pubblicati dal portale (la pubblicazione attuale funziona così com'è), e scelta per il coupon con sconti per prodotto (plugin minimo) |
 | 10c | Rinnovi: lavoro giornaliero che corregge gli abbonamenti dopo l'anniversario, decorrenze calcolate dal portale |
 | 10d **(fatta il 30/11/2026)** | Webhook creati dal portale (`WebhookWooCommerce`, pagina Integrazioni), filtro degli ordini all'arrivo (`FiltroWebhookWoo`), prove e conversioni dai webhook e tag ActiveCampaign "Revolut" (`TagClientiRevolut`). I rinnovi con attribuzione manuale non portano più l'attribuzione nell'ordine (la aggiungeva il connettore): li sistema la 10c leggendo l'abbonamento |
-| 10e **(codici fatti il 30/11/2026)** | Codici Revolut come coupon nativi (10 caratteri), prove e conversioni dagli ordini: `Campagne:Modalita` = `Nativa`, `CampagneNative`. Resta il questionario nella landing |
-| 10f | Guida al cambio e al ritorno indietro |
+| 10e **(fatta il 30/11/2026)** | Codici Revolut come coupon nativi (10 caratteri), prove e conversioni dagli ordini: `Campagne:Modalita` = `Nativa`, `CampagneNative`. Questionario nella landing: `QuestionarioController`, `ServizioCampagne.QuestionarioAsync`, `wwwroot/js/questionario-revolut.js`. In produzione, dietro un proxy, il limite per indirizzo vuole gli header inoltrati (fase 8) |
+| 10f **(fatta il 30/11/2026)** | Guida al cambio e al ritorno indietro: `docs/cambio-senza-php.md`. Con lei: i codici già usati col plugin nascono come coupon nativi scaduti (altrimenti varrebbero una seconda volta), i lotti segnalano i codici senza testo, e in Coupon «Riscrivi tutti su WooCommerce» rimette i campi nativi dei coupon partner prima di spegnere i plugin |

@@ -76,6 +76,34 @@ public sealed class ServizioCoupon(AppDbContext db, IClienteWooCommerce woo, ICl
         return (coupon, esiti);
     }
 
+    /// <summary>
+    /// Riscrive su WooCommerce tutti i coupon partner del portale già presenti nel negozio (con proprietario), prima di
+    /// spegnere connettore e CCM (<c>docs/cambio-senza-php.md</c>): da quel momento WooCommerce applica solo i campi nativi,
+    /// che devono rispecchiare il portale. I coupon disattivati restano scaduti. Ripeterlo è sicuro; Stripe non si tocca.
+    /// </summary>
+    public async Task<(int Pubblicati, int Disattivati, List<string> Errori)> RipubblicaWooCommerceAsync(CancellationToken ct = default)
+    {
+        var elenco = (await db.Coupon.Where(c => c.ProprietarioId != null).OrderBy(c => c.Codice).ToListAsync(ct))
+            .Where(c => c.Collegamenti.Any(l => l.Piattaforma == Piattaforma.WooCommerce && l.IdEsterno != null)).ToList();
+        var idProprietari = elenco.Select(c => c.ProprietarioId!.Value).Distinct().ToList();
+        var proprietari = await db.Collaboratori.Where(c => idProprietari.Contains(c.Id)).ToDictionaryAsync(c => c.Id, ct);
+        int pubblicati = 0, disattivati = 0;
+        var errori = new List<string>();
+        foreach (var coupon in elenco)
+        {
+            var esito = coupon.Attivo
+                ? await PubblicaAsync(coupon, proprietari[coupon.ProprietarioId!.Value], Piattaforma.WooCommerce, ct)
+                : await DisattivaSuAsync(coupon.Collegamento(Piattaforma.WooCommerce), ct);
+            if (esito.Esito == EsitoOperazione.Errore) errori.Add($"{coupon.Codice}: {esito.Errore}");
+            else if (coupon.Attivo) pubblicati++;
+            else disattivati++;
+            await db.SaveChangesAsync(ct);
+        }
+        registro.Aggiungi("coupon.ripubblicati", "coupon", "woocommerce", dopo: new { pubblicati, disattivati, errori = errori.Count });
+        await db.SaveChangesAsync(ct);
+        return (pubblicati, disattivati, errori);
+    }
+
     /// <summary>Impedisce nuovi utilizzi: su WooCommerce il coupon scade ieri, su Stripe il codice promozionale si disattiva.</summary>
     public async Task<IReadOnlyList<EsitoPiattaforma>> DisattivaAsync(Coupon coupon, CancellationToken ct = default)
     {

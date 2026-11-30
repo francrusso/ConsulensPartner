@@ -55,6 +55,8 @@ public sealed class AppFactory : WebApplicationFactory<Program>
 
     public const string SegretoWoo = "segreto-webhook-woo";
     public const string SegretoStripe = "whsec_segreto_di_test";
+    /// <summary>Il sito della landing Revolut, l'unico da cui il questionario accetta richieste nei test.</summary>
+    public const string OrigineLanding = "https://negozio.test";
 
     /// <summary>Archivio dei documenti in una cartella temporanea, eliminata alla fine del test.</summary>
     public string CartellaArchivio { get; } = Path.Combine(Path.GetTempPath(), "cp-test-" + Guid.NewGuid().ToString("N"));
@@ -69,6 +71,7 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.UseSetting("Archivio:Percorso", CartellaArchivio);
         builder.UseSetting("WooCommerce:SegretoWebhook", SegretoWoo);
         builder.UseSetting("Stripe:SegretoWebhook", SegretoStripe);
+        builder.UseSetting("Questionario:Origini:0", OrigineLanding);
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();

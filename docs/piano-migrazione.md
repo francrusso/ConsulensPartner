@@ -579,7 +579,8 @@ Presa il 30/11/2026:
 8. **Questionario Revolut** (30/11/2026): passa al portale. La landing incorpora un piccolo script che chiede al portale
    di verificare il codice e di costruire il link al checkout; nel negozio non restano shortcode né widget
    Elementor. Conseguenze accettate: la landing dipende dal portale acceso e il portale espone un servizio pubblico
-   protetto (limiti per indirizzo, CORS solo dal dominio della landing).
+   protetto (limiti per indirizzo, CORS solo dal dominio della landing). **Fatto il 30/11/2026** (sotto-fase 10e,
+   `docs/senza-php.md`): vale dal giorno del cambio, con le campagne in modalità nativa.
 
 Ancora aperta:
 

@@ -11,6 +11,8 @@ public static class LimitiRichieste
 {
     public const string Accesso = nameof(Accesso);
     public const string Recupero = nameof(Recupero);
+    /// <summary>Questionario pubblico della landing Revolut: 30 verifiche ogni 15 minuti per indirizzo.</summary>
+    public const string Questionario = nameof(Questionario);
 
     public static IServiceCollection AddLimitiRichieste(this IServiceCollection services) =>
         services.AddRateLimiter(o =>
@@ -23,6 +25,7 @@ public static class LimitiRichieste
             };
             o.AddPolicy(Accesso, http => PerIp(http, 30, TimeSpan.FromMinutes(15)));
             o.AddPolicy(Recupero, http => PerIp(http, 10, TimeSpan.FromHours(1)));
+            o.AddPolicy(Questionario, http => PerIp(http, 30, TimeSpan.FromMinutes(15)));
         });
 
     private static RateLimitPartition<string> PerIp(HttpContext http, int permessi, TimeSpan finestra) =>

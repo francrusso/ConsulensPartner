@@ -112,7 +112,7 @@
                     <tr>
                         <td><strong>@(l.Nome.Length > 0 ? l.Nome : $"Lotto del {l.CreatoIl.ToLocalTime():dd/MM/yyyy HH:mm}")</strong><div class="text-body-secondary">@l.StatoElemento() · <code>@l.Id.ToString()[..8]</code></div></td>
                         <td>@(l.Piano?.Nome() ?? "Lotto precedente")</td>
-                        <td class="text-end">@l.Quantita.ToString("N0")<div class="text-body-secondary">@r.Usati usati</div></td>
+                        <td class="text-end">@l.Quantita.ToString("N0")<div class="text-body-secondary">@r.Usati usati</div>@if (r.SenzaTesto > 0) { <div class="text-danger" title="Il portale ha solo l'impronta: recupera il CSV del lotto prima di passare ai coupon nativi">@r.SenzaTesto senza testo</div> }</td>
                         <td>@(l.ScadeIl is { } s ? s.ToLocalTime().ToString("dd/MM/yyyy") : "Nessuna")</td>
                         <td>
                             <span class="badge @(l.Sincronizzazione switch { StatoSincronizzazioneLotto.Sincronizzato => "bg-success", StatoSincronizzazioneLotto.Errore => "bg-danger", _ => "bg-warning text-dark" })">@l.Sincronizzazione.Nome()</span>

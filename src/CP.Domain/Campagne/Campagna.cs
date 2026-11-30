@@ -230,6 +230,13 @@ public sealed class CodiceCampagna : ElementoCampagna
     public string? ErroreTag { get; private set; }
     public DateTime? ProssimoTentativoTag { get; private set; }
     public DateTime? TagAssegnatoIl { get; private set; }
+    /// <summary>
+    /// Senza PHP nostro: l'ultima risposta al questionario della landing con questo codice ("Apertura Partita IVA" o
+    /// "Cambio commercialista", e il regime). Prima la portava l'ordine; ora la tiene il portale.
+    /// </summary>
+    public string? RichiestaQuestionario { get; private set; }
+    public string? RegimeQuestionario { get; private set; }
+    public DateTime? QuestionarioIl { get; private set; }
 
     public override AmbitoCampagna Ambito => AmbitoCampagna.Codice;
 
@@ -267,6 +274,17 @@ public sealed class CodiceCampagna : ElementoCampagna
             ErroreTag = null;
             ProssimoTentativoTag = adesso;
         }
+    }
+
+    public const string RichiestaApertura = "Apertura Partita IVA";
+    public const string RichiestaCambio = "Cambio commercialista";
+
+    public void RispostaQuestionario(bool apertura, string regime, DateTime adesso)
+    {
+        if (regime is not ("forfettario" or "semplificato" or "ordinario")) throw new DomainException("Regime non valido.");
+        RichiestaQuestionario = apertura ? RichiestaApertura : RichiestaCambio;
+        RegimeQuestionario = regime;
+        QuestionarioIl = adesso;
     }
 
     public void TagRiuscito(DateTime adesso)

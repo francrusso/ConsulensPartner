@@ -87,6 +87,44 @@ public sealed partial class CampagneNativeWebTests : IDisposable
     }
 
     [Fact]
+    public async Task Al_cambio_i_codici_gia_usati_col_plugin_nascono_scaduti_e_quelli_senza_testo_si_segnalano()
+    {
+        var c = await Admin();
+        var campagna = await Campagna(c);
+        var dettaglio = $"/Campagne/Dettaglio/{campagna}";
+        await c.InviaFormMultiplo(dettaglio, "/Campagne/NuovoLotto", [new("id", campagna.ToString()), new("piano", "Standard"), new("quantita", "2")]);
+        var lotto = await _app.ConDb(db => db.LottiCodici.Select(l => l.Id).SingleAsync());
+        // Come un lotto del plugin: un codice ha già la prova confermata, ma nessun coupon nativo.
+        var usato = await _app.ConDb(async db =>
+        {
+            var k = await db.CodiciCampagna.OrderBy(x => x.Id).FirstAsync();
+            k.AggiornaUtilizzo(UtilizzoCodice.Vuoto with { OrdineProvaId = 9, ProvaPagata = true, InizioProva = "2026-06-01 10:00:00", StatoOrdineProva = "completed" }, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            return k.Id.ToString();
+        });
+
+        await c.InviaForm(dettaglio, "/Campagne/Sincronizza", new() { ["lottoId"] = lotto.ToString() });
+        var creati = Assert.Single(Lotti()).GetProperty("create").EnumerateArray().ToList();
+        string Scadenza(bool diUsato) => creati.Single(x => (x.GetProperty("meta_data")[0].GetProperty("value").GetString() == usato) == diUsato).GetProperty("date_expires").GetString()!;
+        // Il coupon nasce con zero utilizzi: senza scadenza il codice usato varrebbe un'altra volta.
+        Assert.Equal(DateTime.UtcNow.Date.AddDays(-1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"), Scadenza(true));
+        Assert.Equal("", Scadenza(false));
+
+        // Un vecchio codice di cui il portale ha solo l'impronta: il lotto lo segnala e la sincronizzazione chiede il CSV.
+        await _app.ConDb(async db =>
+        {
+            var adesso = DateTime.UtcNow;
+            db.CodiciCampagna.Remove(await db.CodiciCampagna.FirstAsync(x => x.Id.ToString() != usato));
+            db.CodiciCampagna.Add(CodiceCampagna.Importato(Guid.NewGuid(), lotto, CodiciCampagna.Impronta("REV-SABCDEF"), "REV-S…DEF", null, null, null, false, "",
+                true, null, 0, UtilizzoCodice.Vuoto, adesso, adesso));
+            return await db.SaveChangesAsync();
+        });
+        Assert.Contains("1 senza testo", await (await c.GetAsync(dettaglio)).Testo());
+        var r = await c.InviaForm(dettaglio, "/Campagne/Sincronizza", new() { ["lottoId"] = lotto.ToString() });
+        Assert.Contains("recupera prima il CSV", await r.Testo());
+    }
+
+    [Fact]
     public async Task Disattivare_un_lotto_fa_scadere_i_suoi_coupon_e_riattivarlo_li_riapre()
     {
         var c = await Admin();
@@ -242,5 +280,85 @@ public sealed partial class CampagneNativeWebTests : IDisposable
         _app.ActiveCampaign.Errore = null;
         using (var scope = _app.Services.CreateScope()) await scope.ServiceProvider.GetRequiredService<TagClientiRevolut>().AssegnaAsync();
         Assert.Empty(_app.ActiveCampaign.Tag);
+    }
+
+    private async Task<(System.Net.HttpStatusCode Stato, JsonElement Corpo, HttpResponseMessage Risposta)> Questionario(object risposte, string origine = AppFactory.OrigineLanding)
+    {
+        var r = new HttpRequestMessage(HttpMethod.Post, "/api/questionario-revolut") { Content = JsonContent(risposte) };
+        r.Headers.Add("Origin", origine);
+        var risposta = await _app.CreateClient().SendAsync(r);
+        var testo = await risposta.Content.ReadAsStringAsync();
+        return (risposta.StatusCode, testo.StartsWith('{') ? Json(testo) : Json("{}"), risposta);
+    }
+
+    private static StringContent JsonContent(object o) => new(JsonSerializer.Serialize(o), System.Text.Encoding.UTF8, "application/json");
+
+    [Fact]
+    public async Task Il_questionario_della_landing_indica_la_prova_e_ricorda_la_risposta_per_l_ordine()
+    {
+        var c = await Admin();
+        var campagna = await Campagna(c);
+        var (lotto, codici) = await LottoSincronizzato(c, campagna, 2);
+        Assert.Contains("questionario-revolut.js", await (await c.GetAsync("/Campagne")).Testo());
+
+        // Chi vuole aprire la Partita IVA da professionista: forfettario, 6 mesi, prova 43109. Il codice si scrive come capita.
+        var (stato, e, risposta) = await Questionario(new { code = $" {codici[0].ToLowerInvariant()} ", need = "opening", selection = "professional" });
+        Assert.Equal(System.Net.HttpStatusCode.OK, stato);
+        Assert.Equal((false, 43109, 6, "Regime Forfettario", true, codici[0]), (e.GetProperty("assistance").GetBoolean(), e.GetProperty("productId").GetInt32(),
+            e.GetProperty("months").GetInt32(), e.GetProperty("regimeTitle").GetString(), e.GetProperty("opening").GetBoolean(), e.GetProperty("code").GetString()));
+        Assert.Equal(AppFactory.OrigineLanding, risposta.Headers.GetValues("Access-Control-Allow-Origin").Single());
+        var k = (await CodiciDb())[CodiciCampagna.Etichetta(codici[0])];
+        Assert.Equal(("Apertura Partita IVA", "forfettario"), (k.RichiestaQuestionario, k.RegimeQuestionario));
+
+        // Chi ha già la Partita IVA in ordinario: 3 mesi, prova 43111. Chi non sa: assistenza, il codice resta libero.
+        (_, e, _) = await Questionario(new { code = codici[1], need = "switch", selection = "ordinario" });
+        Assert.Equal((43111, 3, false), (e.GetProperty("productId").GetInt32(), e.GetProperty("months").GetInt32(), e.GetProperty("opening").GetBoolean()));
+        (_, e, _) = await Questionario(new { code = codici[1], need = "switch", selection = "unknown" });
+        Assert.True(e.GetProperty("assistance").GetBoolean());
+        Assert.Contains("non è stato utilizzato", e.GetProperty("message").GetString());
+
+        // Risposte incomplete; codici inesistenti, già usati o di un lotto disattivato: sempre lo stesso messaggio.
+        (stato, e, _) = await Questionario(new { code = codici[1], need = "opening", selection = "ordinario" });
+        Assert.Equal((System.Net.HttpStatusCode.BadRequest, "Completa le risposte prima di continuare."), (stato, e.GetProperty("message").GetString()));
+        (stato, e, _) = await Questionario(new { code = "REV-SABCDEFGHJK", need = "switch", selection = "ordinario" });
+        var nonDisponibile = e.GetProperty("message").GetString();
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, stato);
+        Assert.StartsWith("Codice Revolut non disponibile", nonDisponibile);
+
+        // Una pagina di un altro sito non riceve il permesso CORS: il browser non le farà leggere la risposta.
+        (_, _, risposta) = await Questionario(new { code = codici[1], need = "switch", selection = "ordinario" }, "https://altro.test");
+        Assert.False(risposta.Headers.Contains("Access-Control-Allow-Origin"));
+
+        // L'ordine di prova arriva: la richiesta del questionario finisce sul codice e, come nota, sull'ordine.
+        var prova = $$"""
+            {"id":801,"status":"completed","customer_id":5,"total":"0.00","date_created_gmt":"2026-11-30T10:00:00","date_completed_gmt":"2026-11-30T10:01:00",
+             "billing":{"first_name":"Pia","last_name":"Rossi","email":"pia@test.it"},"coupon_lines":[{"code":"{{codici[0].ToLowerInvariant()}}"}],
+             "line_items":[{"product_id":43109,"variation_id":0}],"meta_data":[]}
+            """;
+        _app.Woo.Ordini.Add(Json(prova));
+        await Webhook(prova, "order.created", "d-1");
+        k = (await CodiciDb())[CodiciCampagna.Etichetta(codici[0])];
+        Assert.Equal(("Apertura Partita IVA", true), (k.Utilizzo.TipoRichiesta, k.Utilizzo.AperturaInclusa));
+        var nota = Assert.Single(_app.Woo.Scritture, s => s.Percorso == "orders/801/notes");
+        Assert.Contains("Richiesta Revolut: Apertura Partita IVA, regime forfettario", nota.Corpo);
+        await Webhook(prova, "order.updated", "d-2");
+        Assert.Single(_app.Woo.Scritture, s => s.Percorso == "orders/801/notes");
+
+        (_, e, _) = await Questionario(new { code = codici[0], need = "switch", selection = "forfettario" });
+        Assert.Equal(nonDisponibile, e.GetProperty("message").GetString());
+        var dettaglio = $"/Campagne/Dettaglio/{campagna}";
+        await c.InviaForm(dettaglio, "/Campagne/Stato", new() { ["ambito"] = "Lotto", ["id"] = lotto.ToString(), ["azione"] = "Disattiva", ["ritorno"] = dettaglio });
+        (_, e, _) = await Questionario(new { code = codici[1], need = "switch", selection = "forfettario" });
+        Assert.Equal(nonDisponibile, e.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task Il_questionario_accetta_poche_richieste_per_indirizzo()
+    {
+        for (var i = 0; i < 30; i++) Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await Questionario(new { code = "x", need = "switch", selection = "ordinario" })).Stato);
+        var (stato, _, risposta) = await Questionario(new { code = "x", need = "switch", selection = "ordinario" });
+        Assert.Equal(System.Net.HttpStatusCode.TooManyRequests, stato);
+        // Anche il rifiuto porta il permesso CORS, così la landing può mostrare il messaggio.
+        Assert.True(risposta.Headers.Contains("Access-Control-Allow-Origin"));
     }
 }
