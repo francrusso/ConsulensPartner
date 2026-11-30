@@ -174,7 +174,7 @@ Flusso centrale, ricostruito dai legami del grafo:
 | Contratti (`ContractEditor`) | stati, date, ricorrenza e rinnovo tacito, PDF firmato, analisi assistita del PDF con OpenAI | `ContrattiController` |
 | Lead (`LeadEditor`) | stato commerciale, note, esito ActiveCampaign | `LeadController` (area staff) |
 | Materiali (`MaterialEditor`) | file o link, visibilità per pubblico o per collaboratore | `MaterialiController` (area staff) |
-| Campagne partner | campagne Revolut, lotti di codici, consegne per piano, export CSV, crediti, report crediti partner | `CampagneController` |
+| Campagne partner | campagne Revolut, lotti di codici, consegne per piano, export CSV; crediti e report crediti partner non si portano (decisione 7) | `CampagneController` |
 | Attribuzioni abbonamenti (`SubscriptionAttributionDialog`) | collegamento manuale abbonamento → primo ordine → coupon | `AttribuzioniController` |
 | Integrazioni (`IntegrationDetails`) | stato delle connessioni, sincronizzazioni manuali, ultimi webhook | `IntegrazioniController` |
 | Utenti staff (`AdminUserEditor`) | ruoli, permessi, sospensione con revoca delle sessioni | `UtentiController` |
@@ -405,7 +405,6 @@ la decisione sta nell'API .NET**. Qui però una parte deve restare nel PHP, perc
 | Pagamento e rimborso → stato del codice e avvio della prova | `woocommerce-partner-campaigns/checkout.php:183-222`, `activation.php` | hook di pagamento |
 | Link cliente `?revolut_code=` e ordini manuali dall'admin | `customer-links.php`, `manual-orders.php` | sessione, carrello e modifica ordine di WooCommerce |
 | Abbonamento di prova a costo zero e scadenza della prova | `trial-subscriptions.php`, cron `cpc_trial_expired` | finché le prove sono abbonamenti WooCommerce Subscriptions |
-| Credito apertura da 50 € sui rinnovi | `credit.php` | finché esistono crediti storici (l'offerta dal 16/11/2026 non ne crea di nuovi) |
 
 ### Si sposta nel portale .NET
 
@@ -414,7 +413,7 @@ la decisione sta nell'API .NET**. Qui però una parte deve restare nel PHP, perc
 | Creazione dei 4 webhook (`order.created/updated`, `coupon.created/updated`) | `woocommerce-connector/webhooks.php:2-23` | il portale li crea con `POST /wc/v3/webhooks`, intestati a un utente tecnico (oggi sono legati all'admin che li ha configurati) |
 | Stato per campagna, lotto e codice, revisioni, override, lock | `woocommerce-partner-campaigns/management.php` | il portale calcola lo stato effettivo di ogni codice e lo invia già pronto con un solo endpoint di aggiornamento |
 | Tag ActiveCampaign "Revolut" con i tentativi | `customer-tags.php:16-87` | il portale ha già le credenziali ActiveCampaign |
-| Logica del questionario Revolut (AJAX pubblico) | `landing-questionnaire.php:3-30` | da decidere (decisione 5): il portale ha digest e stato dei codici e può costruire l'URL di checkout |
+| Logica del questionario Revolut (AJAX pubblico) | `landing-questionnaire.php:3-30` | da decidere (decisione 8): il portale ha digest e stato dei codici e può costruire l'URL di checkout |
 | Pagina "Connessione portale" con URL e segreto | `woocommerce-connector/settings.php` | resta solo la modalità del motore (diagnostica, test, operativa) |
 
 ### Si elimina
@@ -422,7 +421,9 @@ la decisione sta nell'API .NET**. Qui però una parte deve restare nel PHP, perc
 Coda eventi `events`/`events/ack` (nessuno la legge), rotte `capabilities`, `purge`, `consulens-portal/v1/status` e
 `/preview` (diagnostica), shortcode legacy `[consulens_partner_trial]` e il suo handler POST, riparazioni e backfill su
 `admin_init` (si attivano anche con le chiamate AJAX anonime), WP-CLI `subscriptions-reconcile` dopo l'ultima
-riconciliazione, bundle 43139/43148 e prezzo dell'apertura dopo aver verificato ordini e carrelli storici. Va dismesso
+riconciliazione, bundle 43139/43148 e prezzo dell'apertura dopo aver verificato ordini e carrelli storici. Si elimina anche il
+credito apertura da 50 € sui rinnovi (`credit.php` e la tabella `consulens_partner_credit`): con l'accordo attuale non ci
+sono crediti, nemmeno quelli già maturati (decisione 7). Va dismesso
 anche il **vecchio CCM**: finché è attivo, il nuovo motore sconti non si accende (`woocommerce-connector/checkout.php:8`).
 
 ### Risultato
@@ -509,7 +510,7 @@ verdi e una prova dell'app in locale. Le dimensioni sono relative (S, M, L).
 | 2. Anagrafiche **(fatta il 27/11/2026)** | collaboratori e gerarchia, accesso partner con invito (email unica, A8), contratti con PDF firmato e rinnovo tacito (servizio in background ogni ora), regole economiche con righe per prodotto dal catalogo WooCommerce (in sola lettura) o a mano, materiali con controllo dei formati, segnalazioni con invio ad ActiveCampaign in background e possibilità di riprovare; download dei documenti con i permessi controllati sul server (A9). Restano per dopo: l'analisi dei contratti con OpenAI (fase 3), il modulo con cui il partner invia le segnalazioni (fase 6), i ricalcoli delle commissioni quando cambiano contratti, regole e gerarchia (fase 4) | M |
 | 3. Integrazioni **(fatta il 27/11/2026)** | client WooCommerce (al massimo 2 richieste insieme, 250 ms tra una e l'altra, letture ritentate sugli errori temporanei, scritture mai) e Stripe (libreria ufficiale); coupon creati nel portale e pubblicati su WooCommerce con la policy `_consulens_*` e i meta del CCM, e su Stripe come codice promozionale (A5 com'è, spiegato nel form); tipo cliente/segnalazione con il predefinito per i lead (A7), i codici SEGNALAZIONE… restano di segnalazione; disattivazione ed eliminazione solo senza storico; sincronizzazione di coupon e collaboratori (una alla volta) che non tocca i coupon governati dal portale; webhook agli stessi indirizzi di prima (`/api/webhooks/woocommerce` e `/api/webhooks/stripe`), firmati, salvati subito ed elaborati in background: i coupon aggiornano il portale, ordini/abbonamenti/pagamenti restano "in attesa del motore" con i dati, gli altri eventi si chiudono e i dati si cancellano; pagina Integrazioni con verifica delle connessioni, sincronizzazione ed eventi da riprovare; analisi dei PDF dei contratti con OpenAI che propone una regola per prodotto da controllare. Restano per la fase 4: il ricalcolo delle commissioni quando cambia un coupon e le vendite che bloccano l'eliminazione. In locale si prova con un WooCommerce di prova e Stripe in modalità test (i webhook arrivano con un tunnel o con la Stripe CLI) | M |
 | 4. Motore commissioni **(fatta il 30/11/2026)** | motore in `CP.Domain/Vendite` come funzione pura (`MotoreCommissioni`), porting riga per riga di `sales.ts` con le correzioni decise: A1 (i rimborsi Stripe sono un dato della vendita che la sincronizzazione non tocca), A2 (ordine in sospeso: commissioni sospese, riprendono senza riapprovare; escluse da approvazioni, pagamenti e mensili), A3 (percentuale sul totale di riga senza IVA e spedizione, anche Stripe), A4 (le corrette a mano non si toccano), A6 (la sincronizzazione prende anche i rinnovi ereditati e tiene un elenco di vendite da riprovare), A7 (lead dal tipo del coupon); decorrenze e anniversari degli abbonamenti, regole per prodotto con fatturazione automatica, rete, riattribuzione, rettifiche delle pagate una sola volta per evento; vendite registrate da webhook e sincronizzazione (una vendita si salva insieme alle sue commissioni: se il calcolo fallisce non si salva nulla e l'errore resta sull'evento o tra le vendite da riprovare); ricalcoli automatici quando cambiano coupon, contratti (anche rinnovo tacito ed eliminazione), regole e superiori, più il ricalcolo storico di un coupon; pagine Vendite, Commissioni (approvazione e pagamento in blocco, manuali, eliminazione), Attribuzione abbonamenti in due passi, pagamenti mensili con anteprima; avvisi B1 con numero e totale delle commissioni che si annulleranno; `Motore:Sospeso` per il passaggio. Restano per la fase 7: il confronto riga per riga con il motore attuale sui dati importati e il ricalcolo controllato A3 delle commissioni in attesa (rapporto, poi applicazione) | L |
-| 5. Campagne partner **(fatta il 30/11/2026)** | campagne Revolut con il protocollo del plugin attuale 0.6.16 (`wc/v3/consulens-campaigns/…`: `capabilities`, `batches`, `batches/{id}`, `manage`, `codes/{id}/activate` e `revoke`); lotti fino a 500 codici per piano (`REV-S/L/P/M/U` + 6 caratteri, decisione 6), unici anche tra lotti, testo cifrato con Data Protection e mai nel registro, a WooCommerce solo le impronte SHA-256; coda delle modifiche (attiva, disattiva, elimina, ripristina, modifica) con revisione, una sola in attesa per campagna (indice univoco al posto dell'advisory lock), conferma di WooCommerce prima di valere, riprova idempotente, rifiuti definitivi su 400/409/422; consegne con quantità per piano generate e sincronizzate a blocchi da 500, interrompibili e riprendibili, CSV per Revolut; utilizzi letti dal plugin (prove, clienti, crediti) salvati in colonne; prove e acquisti con filtri e paginazione (A10) ed esportazione inglese; recupero dei vecchi codici da CSV tutto-o-niente; report dei crediti con totali e aggiornamento un lotto alla volta. Il report dei crediti mostra tutte le campagne (prima solo quelle di partner con "revolut" nel nome), con il filtro per campagna | M |
+| 5. Campagne partner **(fatta il 30/11/2026)** | campagne Revolut con il protocollo del plugin attuale 0.6.16 (`wc/v3/consulens-campaigns/…`: `capabilities`, `batches`, `batches/{id}`, `manage`, `codes/{id}/activate` e `revoke`); lotti fino a 500 codici per piano (`REV-S/L/P/M/U` + 6 caratteri, decisione 6), unici anche tra lotti, testo cifrato con Data Protection e mai nel registro, a WooCommerce solo le impronte SHA-256; coda delle modifiche (attiva, disattiva, elimina, ripristina, modifica) con revisione, una sola in attesa per campagna (indice univoco al posto dell'advisory lock), conferma di WooCommerce prima di valere, riprova idempotente, rifiuti definitivi su 400/409/422; consegne con quantità per piano generate e sincronizzate a blocchi da 500, interrompibili e riprendibili, CSV per Revolut; utilizzi letti dal plugin (prove, clienti, piani) salvati in colonne; prove e acquisti con filtri e paginazione (A10) ed esportazione inglese; recupero dei vecchi codici da CSV tutto-o-niente. Sempre il 30/11/2026, con il nuovo accordo con Revolut (decisione 7), tolti il report dei crediti, la colonna del credito e la scelta del beneficio | M |
 | 6. Portale partner **(fatta il 30/11/2026)** | il partner entra dalla home nel proprio portale (`/Portale`) con le sezioni abilitate sul profilo, controllate sul server anche per i download (A9): cruscotto con coupon da copiare, link di tracciamento, totali e retrocessioni dirette solo approvate o pagate, mai quelle sospese (A2) né i calcoli interni, nome del cliente solo per le proprie vendite; rete con collaboratori collegati, conversioni e movimenti di rete; lead con il modulo di segnalazione (coupon lead del partner, servizi presi dalle righe della regola più "Altro / da definire", note interne non visibili) e l'elenco delle segnalazioni inviate; listino servizi dal catalogo WooCommerce con prezzo, SKU, link alla pagina del prodotto e prezzo con lo sconto del coupon clienti (prodotti esclusi segnalati); materiali con ricerca e categorie; contratto con dati, rinnovi, PDF firmato e condizioni economiche per prodotto e fatturazione. Elenchi paginati (A10). Il partner senza collaboratore collegato vede "Profilo non collegato"; senza cruscotto va alla prima sezione abilitata. Il super amministratore apre l'anteprima del portale dalla scheda del collaboratore (`/Portale?collaboratore=…`, con banner; una segnalazione inviata dall'anteprima va al partner, mentre il registro attività riporta l'amministratore); lo staff non ha l'anteprima | M |
 | 7. Esportazione e importazione | script di esportazione, comando di importazione con prova a vuoto e controlli; prove ripetute in locale su esportazioni vere | M |
 | 8. Server di produzione | IIS e SQL Server come ConsulensNew, archivio su disco fuori dal sito, segreti nelle variabili d'ambiente, HTTPS; pool dell'applicazione sempre attivo, perché i servizi in background (pagamenti mensili, rinnovi, coda webhook) si fermano se IIS spegne l'app per inattività | S |
@@ -559,14 +560,25 @@ Prese il 27/11/2026:
    del 30/11/2026: il plugin attuale (0.6.16, `storage.php:85`) accetta solo 6 caratteri, quindi fino al plugin ridotto
    della fase 10 il portale genera codici da 6 (`Campagne:LunghezzaCodici` = 6) e passa a 7 quando il plugin li accetta.
 
+Presa il 30/11/2026:
+
+7. **Crediti Revolut**: con il nuovo accordo con Revolut ogni codice dà diritto solo alla prova gratuita e l'apertura
+   della partita IVA è sempre gratuita, per tutti i piani. Non esistono più crediti: il portale non li legge né li
+   mostra (tolti il report "Crediti Revolut" e la colonna del credito in "Prove e acquisti") e non si sceglie più il
+   beneficio dei lotti e dei codici (la fascia base/premium si ricava dal piano solo perché il plugin 0.6.16 la richiede).
+   Si annullano anche i crediti già maturati con l'offerta precedente, cioè con l'apertura pagata 50 €: con rate da 36 €
+   imponibili il cliente non avrà più 36 € di sconto sulla prima rata e 14 € sulla seconda, ma pagherà 36 € + 36 €. Il
+   plugin ridotto della fase 10 non avrà `credit.php`; **fino ad allora il plugin 0.6.16 continua a scalarli dai rinnovi**.
+
 Ancora aperte:
 
-7. **Questionario Revolut**: resta in WordPress (shortcode ed Elementor) o passa al portale con un piccolo script
+8. **Questionario Revolut**: resta in WordPress (shortcode ed Elementor) o passa al portale con un piccolo script
    incorporato nella landing.
-8. **Server di produzione**: gli stessi server di ConsulensNew (.20/.21) o uno dedicato. Si decide alla fase 8.
+9. **Server di produzione**: gli stessi server di ConsulensNew (.20/.21) o uno dedicato. Si decide alla fase 8.
 
 ## 11. Cosa non portiamo
 
+- Crediti Revolut dell'apertura P.IVA: report "Crediti Revolut", colonna del credito, scelta del beneficio (decisione 7).
 - Codice morto: `app/chatgpt-auth.ts` e `hooks/use-mobile.ts` (non importati da nessun file), l'editor generico
   `AdminEditor` ("salvataggio non ancora collegato"), il ramo `preservedStatus` del motore, il permesso `sales` che
   l'interfaccia non permette di assegnare.

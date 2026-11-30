@@ -28,16 +28,10 @@ public sealed record ProgressoConsegna(ConsegnaCodici Consegna, IReadOnlyDiction
                          && PianiRevolut.Tutti.All(p => Generati.GetValueOrDefault(p) == Consegna.Ripartizione.GetValueOrDefault(p));
 }
 
-public enum FiltroCredito { Tutti, Residuo, Disponibile, Riservato, Esaurito }
-
-public sealed record RigaCredito(CodiceCampagna Codice, string Campagna, Guid CampagnaId);
-
-public sealed record TotaliCrediti(int Codici, int Clienti, long Concesso, long Usato, long Riservato, long Residuo, long Disponibile);
-
 /// <summary>
 /// Campagne partner (Revolut) con il protocollo del plugin attuale <c>consulens-partner-campaigns</c> 0.6.16
 /// (<c>wc/v3/consulens-campaigns/…</c>). Il portale genera i codici, ne conserva il testo cifrato e manda a WooCommerce solo
-/// le impronte; il plugin gestisce checkout, prove e crediti e il portale ne rilegge l'utilizzo. Le modifiche passano da una
+/// le impronte; il plugin gestisce checkout e prove e il portale ne rilegge l'utilizzo. Le modifiche passano da una
 /// coda: valgono nel portale solo dopo la conferma di WooCommerce, una alla volta per campagna.
 /// </summary>
 public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, IDataProtectionProvider protezione, RegistroAttivita registro,
@@ -70,7 +64,7 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
     /// </summary>
     public async Task GestisciAsync(AmbitoCampagna ambito, Guid id, AzioneCampagna azione, DatiModifica? dati = null)
     {
-        var (oggetto, campagnaId, lotto) = await OggettoAsync(ambito, id);
+        var (oggetto, campagnaId) = await OggettoAsync(ambito, id);
         var blocco = Blocchi.GetOrAdd(campagnaId, _ => new SemaphoreSlim(1, 1));
         await blocco.WaitAsync();
         OperazioneCampagna operazione;
@@ -78,7 +72,7 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
         {
             if (await db.OperazioniCampagna.AnyAsync(o => o.CampagnaId == campagnaId && o.Stato == StatoOperazione.InAttesa))
                 throw new DomainException("Completa prima la sincronizzazione della modifica in sospeso.");
-            var valori = oggetto is CodiceCampagna codice ? codice.PreparaModifica(azione, dati, lotto!, Adesso) : oggetto.PreparaModifica(azione, dati, Adesso);
+            var valori = oggetto.PreparaModifica(azione, dati, Adesso);
             operazione = new OperazioneCampagna(campagnaId, oggetto, azione, valori, Adesso);
             db.OperazioniCampagna.Add(operazione);
             try { await db.SaveChangesAsync(); }
@@ -93,7 +87,7 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
     {
         var operazione = await db.OperazioniCampagna.FirstOrDefaultAsync(o => o.Id == operazioneId && o.Stato == StatoOperazione.InAttesa)
             ?? throw new DomainException("Operazione non disponibile.");
-        var (oggetto, _, _) = await OggettoAsync(operazione.Ambito, operazione.OggettoId);
+        var (oggetto, _) = await OggettoAsync(operazione.Ambito, operazione.OggettoId);
         await InviaAsync(operazione, oggetto);
     }
 
@@ -121,20 +115,19 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
         await db.SaveChangesAsync();
     }
 
-    private async Task<(ElementoCampagna Oggetto, Guid CampagnaId, LottoCodici? Lotto)> OggettoAsync(AmbitoCampagna ambito, Guid id)
+    private async Task<(ElementoCampagna Oggetto, Guid CampagnaId)> OggettoAsync(AmbitoCampagna ambito, Guid id)
     {
         switch (ambito)
         {
             case AmbitoCampagna.Campagna:
                 var c = await db.Campagne.FirstOrDefaultAsync(x => x.Id == id) ?? throw new DomainException("Elemento non trovato.");
-                return (c, c.Id, null);
+                return (c, c.Id);
             case AmbitoCampagna.Lotto:
                 var l = await db.LottiCodici.FirstOrDefaultAsync(x => x.Id == id) ?? throw new DomainException("Elemento non trovato.");
-                return (l, l.CampagnaId, l);
+                return (l, l.CampagnaId);
             default:
                 var k = await db.CodiciCampagna.FirstOrDefaultAsync(x => x.Id == id) ?? throw new DomainException("Elemento non trovato.");
-                var lotto = await db.LottiCodici.FirstAsync(x => x.Id == k.LottoId);
-                return (k, lotto.CampagnaId, lotto);
+                return (k, await db.LottiCodici.Where(x => x.Id == k.LottoId).Select(x => x.CampagnaId).FirstAsync());
         }
     }
 
@@ -145,7 +138,6 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
         if (m.Nome is { } nome) v[ambito == AmbitoCampagna.Codice ? "note" : "name"] = nome;
         if (m.Nota is { } nota) v["note"] = nota;
         if (m.Configurazione is { } c) v["config"] = Configurazione(c);
-        if (m.Fascia is { } f) v["tier"] = f.Codice();
         if (m.CambiaScadenza) v["expiresAt"] = m.ScadeIl is { } s ? Iso(s) : null;
         if (m.ScadenzaPersonalizzata is { } p) v["expiresOverride"] = p;
         if (m.Attivo is { } a) v["isActive"] = a;
@@ -264,7 +256,7 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
             throw new DomainException("Aggiorna Consulens Partner Campaigns alla versione 0.6.0.");
     }
 
-    /// <summary>Rilegge da WooCommerce l'utilizzo dei codici del lotto: ordini di prova, clienti, date, crediti (<c>refreshPartnerBatch</c>).</summary>
+    /// <summary>Rilegge da WooCommerce l'utilizzo dei codici del lotto: ordini di prova, clienti, date e piani (<c>refreshPartnerBatch</c>).</summary>
     public async Task<int> AggiornaUtilizziAsync(Guid lottoId)
     {
         var lotto = await db.LottiCodici.FirstOrDefaultAsync(l => l.Id == lottoId) ?? throw new DomainException("Lotto non trovato.");
@@ -411,7 +403,7 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
         return Csv([["Revolut plan", "Revolut code"], .. righe.OrderBy(r => r.Piano).Select(r => new[] { r.Piano!.Value.Nome(), r.Testo! })]);
     }
 
-    // ---------------------------------------------------------------- Esportazioni e crediti
+    // ---------------------------------------------------------------- Esportazioni
 
     /// <summary>
     /// Acquisti confermati della campagna (o del lotto, o del piano) per Revolut, in inglese (<c>partnerTrialsCsv</c>):
@@ -444,57 +436,6 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
 
     private static string DataPlugin(string? valore) =>
         valore is { Length: 19 } v && DateTime.TryParseExact(v, "yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ? v : "";
-
-    /// <summary>Codici con un credito dell'apertura P.IVA (concesso, usato o riservato), con filtri e totali.</summary>
-    public async Task<(List<RigaCredito> Righe, TotaliCrediti Totali, int Pagine)> CreditiAsync(Guid? campagnaId, FiltroCredito filtro, string? ricerca, int pagina, int perPagina = 25)
-    {
-        var campagne = await db.Campagne.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Nome);
-        var lotti = await db.LottiCodici.AsNoTracking().Where(l => campagnaId == null || l.CampagnaId == campagnaId).ToDictionaryAsync(l => l.Id, l => l.CampagnaId);
-        var idLotti = lotti.Keys.ToList();
-        var query = db.CodiciCampagna.AsNoTracking().Where(c => idLotti.Contains(c.LottoId)
-            && (c.Utilizzo.CreditoConcesso > 0 || c.Utilizzo.CreditoUsato > 0 || c.Utilizzo.CreditoRiservato > 0));
-        query = filtro switch
-        {
-            FiltroCredito.Residuo => query.Where(c => c.Utilizzo.CreditoResiduo > 0),
-            FiltroCredito.Disponibile => query.Where(c => c.Utilizzo.CreditoDisponibile > 0),
-            FiltroCredito.Riservato => query.Where(c => c.Utilizzo.CreditoRiservato > 0),
-            FiltroCredito.Esaurito => query.Where(c => c.Utilizzo.CreditoResiduo == 0),
-            _ => query,
-        };
-        if (!string.IsNullOrWhiteSpace(ricerca))
-        {
-            var t = ricerca.Trim().ToLower();
-            query = query.Where(c => c.Utilizzo.ClienteNome.ToLower().Contains(t) || c.Utilizzo.ClienteEmail.ToLower().Contains(t)
-                                     || c.Etichetta.ToLower().Contains(t) || c.Utilizzo.ClienteId.ToString().Contains(t));
-        }
-        var tutti = await query.Select(c => new { c.Id, c.Utilizzo.ClienteId, c.Utilizzo.OrdineProvaId, c.Utilizzo.CreditoConcesso, c.Utilizzo.CreditoUsato,
-            c.Utilizzo.CreditoRiservato, c.Utilizzo.CreditoResiduo, c.Utilizzo.CreditoDisponibile }).ToListAsync();
-        var totali = new TotaliCrediti(tutti.Count,
-            tutti.Select(x => x.ClienteId > 0 ? $"c{x.ClienteId}" : x.OrdineProvaId > 0 ? $"o{x.OrdineProvaId}" : x.Id.ToString()).Distinct().Count(),
-            tutti.Sum(x => (long)x.CreditoConcesso), tutti.Sum(x => (long)x.CreditoUsato), tutti.Sum(x => (long)x.CreditoRiservato),
-            tutti.Sum(x => (long)x.CreditoResiduo), tutti.Sum(x => (long)x.CreditoDisponibile));
-        var pagine = Math.Max(1, (int)Math.Ceiling(tutti.Count / (double)perPagina));
-        pagina = Math.Clamp(pagina, 1, pagine);
-        var righe = await query.OrderByDescending(c => c.UtilizzoLettoIl).ThenBy(c => c.Id).Skip((pagina - 1) * perPagina).Take(perPagina).ToListAsync();
-        return (righe.Select(c => new RigaCredito(c, campagne.GetValueOrDefault(lotti[c.LottoId], "?"), lotti[c.LottoId])).ToList(), totali, pagine);
-    }
-
-    /// <summary>
-    /// Aggiorna gli utilizzi di un lotto sincronizzato alla volta, dopo <paramref name="cursore"/> (la pagina richiama finché
-    /// ce ne sono): ogni richiesta dura poco e si può interrompere.
-    /// </summary>
-    public async Task<(int Elaborati, Guid? Cursore, bool AltriDaFare)> AggiornaCreditiAsync(Guid? campagnaId, Guid? cursore)
-    {
-        var candidati = await db.LottiCodici.AsNoTracking()
-            .Where(l => l.Sincronizzazione == StatoSincronizzazioneLotto.Sincronizzato && (campagnaId == null || l.CampagnaId == campagnaId))
-            .Select(l => l.Id).ToListAsync();
-        var ordinati = candidati.OrderBy(g => g.ToString(), StringComparer.Ordinal).Where(g => cursore is null || string.CompareOrdinal(g.ToString(), cursore.ToString()) > 0).Take(2).ToList();
-        if (ordinati.Count == 0) return (0, null, false);
-        await AggiornaUtilizziAsync(ordinati[0]);
-        registro.Aggiungi("campagna.crediti_aggiornati", "campagna_lotto", ordinati[0].ToString());
-        await db.SaveChangesAsync();
-        return (1, ordinati[0], ordinati.Count > 1);
-    }
 
     // ---------------------------------------------------------------- Supporto
 

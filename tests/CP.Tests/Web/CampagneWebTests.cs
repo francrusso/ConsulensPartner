@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace CP.Tests.Web;
 
-/// <summary>Campagne Revolut con il protocollo del plugin attuale: lotti, sincronizzazione, coda delle modifiche, consegne, utilizzi, crediti.</summary>
+/// <summary>Campagne Revolut con il protocollo del plugin attuale: lotti, sincronizzazione, coda delle modifiche, consegne, utilizzi.</summary>
 public sealed partial class CampagneWebTests : IDisposable
 {
     private readonly AppFactory _app = new();
@@ -148,7 +148,7 @@ public sealed partial class CampagneWebTests : IDisposable
         """;
 
     [Fact]
-    public async Task Gli_utilizzi_letti_da_WooCommerce_alimentano_prove_esportazione_e_crediti()
+    public async Task Gli_utilizzi_letti_da_WooCommerce_alimentano_prove_ed_esportazione_senza_crediti_ne_beneficio()
     {
         var c = await Admin();
         var campagna = await Campagna(c);
@@ -172,9 +172,12 @@ public sealed partial class CampagneWebTests : IDisposable
         Assert.StartsWith("\"Giulia\",\"Neri\",\"giulia@test.it\",\"Flat-rate tax regime (Forfettario)\",\"REV-S", righe[1]);
         Assert.EndsWith("\"2026-11-02 09:00:00\",\"2027-05-02 09:00:00\"", righe[1]);
 
-        var crediti = await (await c.GetAsync("/Campagne/Crediti")).Testo();
-        Assert.Contains("giulia@test.it", crediti);
-        Assert.Contains("38,00 €", crediti);
+        // Con l'accordo attuale ogni codice dà solo la prova: niente crediti né scelta del beneficio (decisione 7).
+        Assert.DoesNotContain("Credito", usati);
+        Assert.DoesNotContain("38,00", usati);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync("/Campagne/Crediti")).StatusCode);
+        Assert.DoesNotContain("Crediti Revolut", await (await c.GetAsync("/Campagne")).Testo());
+        Assert.DoesNotContain("Beneficio", await (await c.GetAsync($"/Campagne/Modifica?ambito=Lotto&id={lotto}")).Testo());
     }
 
     [Fact]
@@ -244,7 +247,7 @@ public sealed partial class CampagneWebTests : IDisposable
         await _app.CreaStaff(email, PermessoStaff.Commissioni);
         var c = _app.CreateClient();
         await c.Accedi(email);
-        foreach (var pagina in new[] { "/Campagne", "/Campagne/Nuova", "/Campagne/Crediti" })
+        foreach (var pagina in new[] { "/Campagne", "/Campagne/Nuova" })
             Assert.Contains("/Account/AccessoNegato", (await c.GetAsync(pagina)).RequestMessage!.RequestUri!.PathAndQuery);
     }
 }

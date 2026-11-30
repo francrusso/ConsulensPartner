@@ -108,19 +108,18 @@ public sealed class CampagneTests
     }
 
     [Fact]
-    public void Il_beneficio_di_un_lotto_lo_decide_il_piano_e_di_un_codice_usato_cambia_solo_la_nota()
+    public void La_fascia_la_decide_il_piano_e_di_un_codice_usato_cambia_solo_la_nota()
     {
+        // La fascia serve solo al plugin 0.6.16: si ricava dal piano e non si modifica (decisione 7).
         var lotto = new LottoCodici(Guid.NewGuid(), null, PianoRevolut.Metal, 10, "Metal", null, Adesso);
         Assert.Equal(FasciaBeneficio.Premium, lotto.Fascia);
-        Assert.Contains("piano", Assert.Throws<DomainException>(() =>
-            lotto.PreparaModifica(AzioneCampagna.Modifica, new DatiModifica(Nome: "Metal", Fascia: FasciaBeneficio.Base), Adesso)).Message);
         var m = lotto.PreparaModifica(AzioneCampagna.Modifica, new DatiModifica(Nome: "Metal bis", ScadeIl: Adesso.AddDays(30)), Adesso);
-        Assert.Equal((FasciaBeneficio.Premium, true), (m.Fascia, m.CambiaScadenza));
+        Assert.Equal(("Metal bis", true), (m.Nome, m.CambiaScadenza));
 
         var usato = new CodiceCampagna(lotto.Id, "x", "REV-M…ABC", "protetto", Adesso);
         usato.AggiornaUtilizzo(UtilizzoCodice.Vuoto with { OrdineProvaId = 501 }, Adesso);
-        var solaNota = usato.PreparaModifica(AzioneCampagna.Modifica, new DatiModifica(Nota: "chiamato", CambiaScadenza: true, ScadeIl: Adesso), lotto, Adesso);
-        Assert.Equal(("chiamato", false, (FasciaBeneficio?)null), (solaNota.Nota, solaNota.CambiaScadenza, solaNota.Fascia));
+        var solaNota = usato.PreparaModifica(AzioneCampagna.Modifica, new DatiModifica(Nota: "chiamato", CambiaScadenza: true, ScadeIl: Adesso), Adesso);
+        Assert.Equal(("chiamato", false), (solaNota.Nota, solaNota.CambiaScadenza));
     }
 
     [Fact]
@@ -136,8 +135,9 @@ public sealed class CampagneTests
         Assert.Equal("Rimborsato", U("""{"trialOrderId":501,"annualPaid":true,"trialOrderStatus":"refunded"}""").Stato(Adesso));
         Assert.Equal("Revocato", U("""{"revoked":true}""").Stato(Adesso));
 
-        var u = U("""{"trialOrderId":"501","trialOrderStatus":"processing","creditGrantedCents":5000,"creditUsedCents":1250.7,"creditRemainingCents":-3,"customerEmail":"c@test.it"}""");
-        Assert.Equal((501L, true, 5000, 1250, 0), (u.OrdineProvaId, u.AcquistoConfermato, u.CreditoConcesso, u.CreditoUsato, u.CreditoResiduo));
+        // I crediti che il plugin 0.6.16 riporta ancora si ignorano (decisione 7).
+        var u = U("""{"trialOrderId":"501","trialOrderStatus":"processing","creditGrantedCents":5000,"creditUsedCents":1250.7,"customerEmail":"c@test.it"}""");
+        Assert.Equal((501L, true, "c@test.it"), (u.OrdineProvaId, u.AcquistoConfermato, u.ClienteEmail));
         Assert.False(U("""{"trialOrderId":501,"trialOrderStatus":"pending"}""").AcquistoConfermato);
     }
 }

@@ -88,20 +88,8 @@ public sealed class ModificaElementoViewModel
     public List<(Guid Id, string Nome)> Partner { get; init; } = [];
 }
 
-public sealed class CreditiViewModel
-{
-    public required List<RigaCredito> Righe { get; init; }
-    public required TotaliCrediti Totali { get; init; }
-    public required List<(Guid Id, string Nome)> Campagne { get; init; }
-    public Guid? CampagnaId { get; init; }
-    public FiltroCredito Filtro { get; init; }
-    public string? Ricerca { get; init; }
-    public int Pagina { get; init; }
-    public int Pagine { get; init; }
-}
-
 /// <summary>
-/// Campagne partner Revolut: campagne, lotti e consegne di codici, prove e acquisti, crediti dell'apertura P.IVA. Ogni
+/// Campagne partner Revolut: campagne, lotti e consegne di codici, prove e acquisti. Ogni
 /// cambiamento passa da WooCommerce (plugin Consulens Partner Campaigns) prima di valere. Permesso "Coupon e campagne".
 /// </summary>
 [Authorize(Policy = Policy.Coupon)]
@@ -192,7 +180,7 @@ public sealed class CampagneController(AppDbContext db, ServizioCampagne servizi
         await ModelloModifica(ambito, id) is { } m ? View(m) : NotFound();
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Modifica(AmbitoCampagna ambito, Guid id, CampagnaForm campagna, string? nome, string? nota, FasciaBeneficio? fascia,
+    public async Task<IActionResult> Modifica(AmbitoCampagna ambito, Guid id, CampagnaForm campagna, string? nome, string? nota,
         DateTime? scadeIl, bool cambiaScadenza = false)
     {
         if (await ModelloModifica(ambito, id) is not { } m) return NotFound();
@@ -201,8 +189,8 @@ public sealed class CampagneController(AppDbContext db, ServizioCampagne servizi
             var dati = ambito switch
             {
                 AmbitoCampagna.Campagna => new DatiModifica(Nome: campagna.Nome, Configurazione: campagna.Configurazione()),
-                AmbitoCampagna.Lotto => new DatiModifica(Nome: nome, Fascia: fascia, CambiaScadenza: true, ScadeIl: Utc(scadeIl)),
-                _ => new DatiModifica(Nota: nota, Fascia: fascia, CambiaScadenza: cambiaScadenza, ScadeIl: Utc(scadeIl)),
+                AmbitoCampagna.Lotto => new DatiModifica(Nome: nome, CambiaScadenza: true, ScadeIl: Utc(scadeIl)),
+                _ => new DatiModifica(Nota: nota, CambiaScadenza: cambiaScadenza, ScadeIl: Utc(scadeIl)),
             };
             await servizio.GestisciAsync(ambito, id, AzioneCampagna.Modifica, dati);
             Conferma("Modifica confermata da WooCommerce.");
@@ -373,30 +361,6 @@ public sealed class CampagneController(AppDbContext db, ServizioCampagne servizi
             var campagna = await db.ConsegneCodici.AsNoTracking().Where(c => c.Id == consegnaId).Select(c => c.CampagnaId).FirstOrDefaultAsync();
             return RedirectToAction(nameof(Dettaglio), new { id = campagna });
         }
-    }
-
-    // ---------------------------------------------------------------- Crediti
-
-    public async Task<IActionResult> Crediti(Guid? campagnaId, FiltroCredito filtro = FiltroCredito.Residuo, string? q = null, int pagina = 1)
-    {
-        var (righe, totali, pagine) = await servizio.CreditiAsync(campagnaId, filtro, q, pagina);
-        return View(new CreditiViewModel
-        {
-            Righe = righe, Totali = totali, CampagnaId = campagnaId, Filtro = filtro, Ricerca = q, Pagina = Math.Clamp(pagina, 1, pagine), Pagine = pagine,
-            Campagne = (await db.Campagne.AsNoTracking().OrderBy(c => c.Nome).Select(c => new { c.Id, c.Nome }).ToListAsync()).Select(c => (c.Id, c.Nome)).ToList(),
-        });
-    }
-
-    /// <summary>Aggiorna gli utilizzi di un lotto alla volta (chiamato in ciclo dalla pagina dei crediti).</summary>
-    [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> AggiornaCrediti(Guid? campagnaId, Guid? cursore)
-    {
-        try
-        {
-            var (n, nuovo, altri) = await servizio.AggiornaCreditiAsync(campagnaId, cursore);
-            return Json(new { elaborati = n, cursore = nuovo, altri });
-        }
-        catch (DomainException ex) { return BadRequest(new { errore = ex.Message }); }
     }
 
     // ---------------------------------------------------------------- Supporto

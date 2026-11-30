@@ -30,13 +30,13 @@ public enum AmbitoCampagna { Campagna, Lotto, Codice }
 /// confermati. Valori null = invariati (le scadenze e le eliminazioni hanno un indicatore a parte, perché null è un valore).
 /// </summary>
 public sealed record Modifica(
-    int Revisione, string? Nome = null, string? Nota = null, ConfigurazioneCampagna? Configurazione = null, FasciaBeneficio? Fascia = null,
+    int Revisione, string? Nome = null, string? Nota = null, ConfigurazioneCampagna? Configurazione = null,
     bool CambiaScadenza = false, DateTime? ScadeIl = null, bool? ScadenzaPersonalizzata = null, bool? Attivo = null,
     bool CambiaEliminazione = false, DateTime? EliminatoIl = null);
 
-/// <summary>Dati di una modifica dal form (campagna: nome e configurazione; lotto: nome, fascia, scadenza; codice: nota, fascia, scadenza).</summary>
+/// <summary>Dati di una modifica dal form (campagna: nome e configurazione; lotto: nome e scadenza; codice: nota e scadenza).</summary>
 public sealed record DatiModifica(string? Nome = null, string? Nota = null, ConfigurazioneCampagna? Configurazione = null,
-    FasciaBeneficio? Fascia = null, bool CambiaScadenza = false, DateTime? ScadeIl = null);
+    bool CambiaScadenza = false, DateTime? ScadeIl = null);
 
 /// <summary>Campagna, lotto e codice hanno lo stesso ciclo di vita: attivo, disattivato, eliminato (ripristinabile).</summary>
 public abstract class ElementoCampagna : Entity
@@ -175,25 +175,12 @@ public sealed class LottoCodici : ElementoCampagna
     public void ErroreSincronizzazione(DateTime adesso) { Sincronizzazione = StatoSincronizzazioneLotto.Errore; AggiornatoIl = adesso; }
     public void UtilizziAggiornati(DateTime adesso) { SincronizzatoIl = adesso; AggiornatoIl = adesso; }
 
-    /// <summary>Il beneficio di un lotto per piano lo decide il piano: non si cambia.</summary>
-    internal static FasciaBeneficio? FasciaCoerente(PianoRevolut? piano, FasciaBeneficio? richiesta, FasciaBeneficio? attuale)
-    {
-        if (piano is { } p)
-        {
-            if (richiesta is { } f && f != p.Fascia()) throw new DomainException("Il beneficio è determinato dal piano Revolut e non può essere cambiato.");
-            return p.Fascia();
-        }
-        return richiesta ?? attuale;
-    }
-
     protected override Modifica PreparaDati(DatiModifica d, int revisione) =>
-        new(revisione, Nome: Testo(d.Nome, LunghezzaNome, "Testo", false), Fascia: FasciaCoerente(Piano, d.Fascia, Fascia),
-            CambiaScadenza: true, ScadeIl: d.ScadeIl);
+        new(revisione, Nome: Testo(d.Nome, LunghezzaNome, "Testo", false), CambiaScadenza: true, ScadeIl: d.ScadeIl);
 
     protected override void ApplicaDati(Modifica m)
     {
         if (m.Nome is { } nome) Nome = nome;
-        if (m.Fascia is { } f) Fascia = f;
         if (m.CambiaScadenza) ScadeIl = m.ScadeIl;
     }
 
@@ -209,7 +196,7 @@ public sealed class LottoCodici : ElementoCampagna
 
 /// <summary>
 /// Un codice della campagna. Il testo si conserva cifrato (si legge solo per copiarlo o esportarlo); WooCommerce conosce
-/// solo l'impronta. L'utilizzo (ordine di prova, cliente, credito) lo gestisce il plugin: qui ne resta l'ultima lettura.
+/// solo l'impronta. L'utilizzo (ordine di prova, cliente, piano) lo gestisce il plugin: qui ne resta l'ultima lettura.
 /// </summary>
 public sealed class CodiceCampagna : ElementoCampagna
 {
@@ -252,24 +239,15 @@ public sealed class CodiceCampagna : ElementoCampagna
     /// <summary>Scadenza che vale: la propria se personalizzata, altrimenti quella del lotto.</summary>
     public DateTime? ScadenzaEffettiva(LottoCodici lotto) => ScadenzaPersonalizzata ? ScadeIl : lotto.ScadeIl;
 
-    /// <summary>Su un codice già usato si cambia solo la nota (fascia e scadenza restano).</summary>
+    /// <summary>Su un codice già usato si cambia solo la nota (la scadenza resta).</summary>
     protected override Modifica PreparaDati(DatiModifica d, int revisione) => Usato
         ? new Modifica(revisione, Nota: Testo(d.Nota, LunghezzaNota, "Nota", false))
-        : new Modifica(revisione, Nota: Testo(d.Nota, LunghezzaNota, "Nota", false), Fascia: d.Fascia,
+        : new Modifica(revisione, Nota: Testo(d.Nota, LunghezzaNota, "Nota", false),
             CambiaScadenza: d.CambiaScadenza, ScadeIl: d.ScadeIl, ScadenzaPersonalizzata: d.CambiaScadenza ? true : null);
-
-    /// <summary>La fascia di un codice di un lotto per piano la decide il piano.</summary>
-    public Modifica PreparaModifica(AzioneCampagna azione, DatiModifica? dati, LottoCodici lotto, DateTime adesso)
-    {
-        if (azione == AzioneCampagna.Modifica && dati is not null && lotto.Piano is not null)
-            dati = dati with { Fascia = LottoCodici.FasciaCoerente(lotto.Piano, dati.Fascia, null) };
-        return PreparaModifica(azione, dati, adesso);
-    }
 
     protected override void ApplicaDati(Modifica m)
     {
         if (m.Nota is { } nota) Nota = nota;
-        if (m.Fascia is { } f) Fascia = f;
         if (m.CambiaScadenza) ScadeIl = m.ScadeIl;
         if (m.ScadenzaPersonalizzata is { } p) ScadenzaPersonalizzata = p;
     }

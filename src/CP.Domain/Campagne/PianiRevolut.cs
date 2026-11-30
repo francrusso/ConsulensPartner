@@ -9,8 +9,10 @@ namespace CP.Domain.Campagne;
 public enum PianoRevolut { Standard, Plus, Premium, Metal, Ultra }
 
 /// <summary>
-/// Beneficio del codice: Standard/Plus (base, con l'apertura P.IVA e il relativo credito come da accordo) oppure
-/// Premium/Metal/Ultra (premium, apertura gratuita). Lo decide il piano; i lotti precedenti hanno solo la fascia.
+/// Fascia del protocollo del plugin 0.6.16 (<c>tier</c>): Standard/Plus = base, Premium/Metal/Ultra = premium. La decide il
+/// piano; i lotti precedenti hanno solo la fascia. Dall'accordo attuale con Revolut ogni codice dà solo la prova gratuita e
+/// l'apertura P.IVA è sempre gratuita, senza crediti (decisione 7 del piano): la fascia non cambia nulla per il cliente,
+/// resta solo perché il plugin la richiede e non si mostra né si modifica.
 /// </summary>
 public enum FasciaBeneficio { Base, Premium }
 
@@ -32,8 +34,6 @@ public static partial class PianiRevolut
         p is PianoRevolut.Standard or PianoRevolut.Plus ? FasciaBeneficio.Base : FasciaBeneficio.Premium;
 
     public static string Nome(this PianoRevolut p) => p.ToString();
-
-    public static string Nome(this FasciaBeneficio f) => f == FasciaBeneficio.Base ? "Standard / Plus" : "Premium / Metal / Ultra";
 
     /// <summary>Valori del vecchio portale e del plugin (<c>standard</c>, <c>base</c>…).</summary>
     public static string Codice(this PianoRevolut p) => p.ToString().ToLowerInvariant();

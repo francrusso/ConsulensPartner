@@ -17,7 +17,7 @@
     </form>
     @if (!e.Eliminato)
     {
-        <form asp-action="Stato" method="post" onsubmit="return confirm('Eliminare: non consentirà nuove prove. Ordini, prove già acquistate e crediti maturati restano. Si può ripristinare (disattivato).');">
+        <form asp-action="Stato" method="post" onsubmit="return confirm('Eliminare: non consentirà nuove prove. Ordini e prove già acquistate restano. Si può ripristinare (disattivato).');">
             <input type="hidden" name="ambito" value="@ambito" /><input type="hidden" name="id" value="@e.Id" />
             <input type="hidden" name="azione" value="@AzioneCampagna.Elimina" /><input type="hidden" name="ritorno" value="@ritorno" />
             <button type="submit" class="btn btn-outline-danger btn-sm" disabled="@bloccato">Elimina</button>

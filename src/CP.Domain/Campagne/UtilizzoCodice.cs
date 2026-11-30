@@ -5,17 +5,17 @@ namespace CP.Domain.Campagne;
 
 /// <summary>
 /// Cosa è successo a un codice secondo WooCommerce (<c>cpc_snapshot</c> del plugin): ordine di prova, cliente, date della
-/// prova, piano acquistato dopo e credito dell'apertura P.IVA in centesimi. È una lettura: la verità resta nel plugin.
+/// prova e piano acquistato dopo. È una lettura: la verità resta nel plugin. I crediti dell'apertura P.IVA che il plugin
+/// riporta ancora non si leggono più: con l'accordo attuale non esistono (decisione 7 del piano).
 /// Le date della prova sono testo UTC <c>aaaa-mm-gg hh:mm:ss</c>, come le scrive il plugin.
 /// </summary>
 public sealed record UtilizzoCodice(
     bool Revocato, long OrdineProvaId, long ClienteId, string ClienteNome, string ClienteNomeProprio, string ClienteCognome, string ClienteEmail,
     string? Regime, bool ProvaPagata, bool AperturaInclusa, string TipoRichiesta, string? InizioProva, string? FineProva, bool AperturaPagata,
-    long OrdinePianoId, bool PianoPagato, string? StatoOrdineProva, string? StatoOrdinePiano, string? TotaleProva, string? TotalePiano, string? ScadeIl,
-    int CreditoConcesso, int CreditoUsato, int CreditoRiservato, int CreditoResiduo, int CreditoDisponibile)
+    long OrdinePianoId, bool PianoPagato, string? StatoOrdineProva, string? StatoOrdinePiano, string? TotaleProva, string? TotalePiano, string? ScadeIl)
 {
     public static readonly UtilizzoCodice Vuoto = new(false, 0, 0, "", "", "", "", null, false, false, "", null, null, false, 0, false, null, null,
-        null, null, null, 0, 0, 0, 0, 0);
+        null, null, null);
 
     /// <summary>Lettura difensiva della fotografia del plugin: i campi mancanti o di tipo sbagliato valgono vuoto o zero.</summary>
     public static UtilizzoCodice Da(JsonElement e) => new(
@@ -23,14 +23,10 @@ public sealed record UtilizzoCodice(
         Testo(e, "customerLastName") ?? "", Testo(e, "customerEmail") ?? "", Testo(e, "trialRegime"), Vero(e, "trialPaid"), Vero(e, "openingIncluded"),
         Testo(e, "requestType") ?? "", Testo(e, "trialStart"), Testo(e, "trialEnd"), Vero(e, "openingPaid"), Lungo(e, "annualOrderId"),
         Vero(e, "annualPaid"), Testo(e, "trialOrderStatus"), Testo(e, "annualOrderStatus"), Testo(e, "trialTotal"), Testo(e, "annualTotal"),
-        Testo(e, "expiresAt"), Centesimi(e, "creditGrantedCents"), Centesimi(e, "creditUsedCents"), Centesimi(e, "creditReservedCents"),
-        Centesimi(e, "creditRemainingCents"), Centesimi(e, "creditAvailableCents"));
+        Testo(e, "expiresAt"));
 
     /// <summary>Usato: c'è un ordine di prova, anche se non ancora pagato.</summary>
     public bool Usato => OrdineProvaId > 0;
-
-    /// <summary>Ha un credito da mostrare nel report (concesso, usato o riservato).</summary>
-    public bool ConCredito => CreditoConcesso > 0 || CreditoUsato > 0 || CreditoRiservato > 0;
 
     /// <summary>Acquisto confermato (per l'esportazione): prova pagata, oppure ordine in lavorazione o completato.</summary>
     public bool AcquistoConfermato => Usato && (ProvaPagata || StatoOrdineProva is "processing" or "completed");
@@ -68,11 +64,6 @@ public sealed record UtilizzoCodice(
 
     private static long Lungo(JsonElement e, string nome) =>
         long.TryParse(Testo(e, nome), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n > 0 ? n : 0;
-
-    /// <summary>Solo numeri JSON, mai negativi (come il report del vecchio portale).</summary>
-    private static int Centesimi(JsonElement e, string nome) =>
-        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDecimal(out var d)
-            ? (int)Math.Clamp(Math.Truncate(d), 0, int.MaxValue) : 0;
 
     private static bool Vero(JsonElement e, string nome) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(nome, out var v) && (v.ValueKind == JsonValueKind.True

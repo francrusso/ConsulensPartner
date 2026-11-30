@@ -7,7 +7,6 @@
     string? Pagina(int n) => Url.Action("Codici", new { id = c.Id, lottoId = Model.LottoId, piano = Model.Piano, uso = Model.Uso, eliminati = Model.Eliminati, pagina = n });
     var ritorno = Pagina(Model.Pagina);
     var adesso = DateTime.UtcNow;
-    string Euro(int centesimi) => (centesimi / 100m).ToString("C", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
 }
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Prove e acquisti · @c.Nome</h1>
@@ -55,10 +54,10 @@
     <div class="card radius-15 table-responsive p-1 customer-results">
         <table class="table mb-0 align-middle small">
             <thead>
-                <tr><th scope="col">Cliente / codice</th><th scope="col">Ordine prova</th><th scope="col">Fine prova</th><th scope="col">Apertura</th><th scope="col">Ordine piano</th><th scope="col">Credito usato / residuo</th><th scope="col">Stato</th><th scope="col">Azioni</th></tr>
+                <tr><th scope="col">Cliente / codice</th><th scope="col">Ordine prova</th><th scope="col">Fine prova</th><th scope="col">Apertura</th><th scope="col">Ordine piano</th><th scope="col">Stato</th><th scope="col">Azioni</th></tr>
             </thead>
             <tbody>
-                @if (Model.Righe.Count == 0) { <tr><td colspan="8" class="elenco-vuoto"><div>Nessun codice</div></td></tr> }
+                @if (Model.Righe.Count == 0) { <tr><td colspan="7" class="elenco-vuoto"><div>Nessun codice</div></td></tr> }
                 @foreach (var r in Model.Righe)
                 {
                     var k = r.Codice;
@@ -70,13 +69,12 @@
                                 <code>@(r.Testo ?? k.Etichetta)</code>
                                 @if (r.Testo is { } testo) { <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-copia="@testo" title="Copia il codice"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button> }
                             </div>
-                            <div class="text-body-secondary">@(r.Lotto.Piano?.Nome() ?? $"Lotto precedente · {(k.Fascia ?? r.Lotto.Fascia).Nome()}")@(k.Nota.Length > 0 ? $" · {k.Nota}" : "")</div>
+                            <div class="text-body-secondary">@(r.Lotto.Piano?.Nome() ?? "Lotto precedente")@(k.Nota.Length > 0 ? $" · {k.Nota}" : "")</div>
                         </td>
                         <td data-label="Ordine prova">@(u.OrdineProvaId > 0 ? $"#{u.OrdineProvaId}" : "—")@if (u.Regime is not null) { <div class="text-body-secondary">@UtilizzoCodice.NomeRegime(u.Regime)</div> }</td>
                         <td data-label="Fine prova">@(UtilizzoCodice.Data(u.FineProva)?.ToLocalTime().ToString("dd/MM/yyyy") ?? "—")</td>
                         <td data-label="Apertura">@(u.AperturaInclusa ? "Inclusa" : u.AperturaPagata ? "Pagata" : u.TipoRichiesta.Length > 0 ? u.TipoRichiesta : "—")</td>
                         <td data-label="Ordine piano">@(u.OrdinePianoId > 0 ? $"#{u.OrdinePianoId}{(u.PianoPagato ? " · pagato" : "")}" : "—")</td>
-                        <td data-label="Credito">@(u.ConCredito ? $"{Euro(u.CreditoUsato)} / {Euro(u.CreditoResiduo)}" : "—")</td>
                         <td data-label="Stato"><span class="badge bg-light text-dark border">@u.Stato(adesso)</span>@if (!k.Attivo || k.Eliminato) { <div class="text-body-secondary">@k.StatoElemento()</div> }</td>
                         <td data-label="Azioni">
                             <div class="d-flex flex-wrap gap-1 mb-1">

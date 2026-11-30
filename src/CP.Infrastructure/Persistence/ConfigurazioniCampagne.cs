@@ -69,7 +69,7 @@ internal sealed class CodiceCampagnaConfiguration : IEntityTypeConfiguration<Cod
         b.Property(x => x.Nota).HasMaxLength(CodiceCampagna.LunghezzaNota).IsRequired();
         b.Ignore(x => x.Usato);
         b.Ignore(x => x.Eliminato);
-        // L'ultima lettura dal plugin, in colonne: il report dei crediti filtra e pagina nel database.
+        // L'ultima lettura dal plugin, in colonne: prove e acquisti si filtrano e paginano nel database.
         b.ComplexProperty(x => x.Utilizzo, u =>
         {
             u.Property(x => x.ClienteNome).HasMaxLength(200);

@@ -95,7 +95,7 @@
 
 <section class="card radius-15 p-3 p-md-4">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <div><h2 class="h6 mb-0">Lotti di codici</h2><p class="small text-body-secondary mb-0">Genera i codici, consegnali a Revolut e sincronizzali con WooCommerce. «Aggiorna utilizzi» rilegge prove, clienti e crediti.</p></div>
+        <div><h2 class="h6 mb-0">Lotti di codici</h2><p class="small text-body-secondary mb-0">Genera i codici, consegnali a Revolut e sincronizzali con WooCommerce. «Aggiorna utilizzi» rilegge prove, clienti e piani acquistati.</p></div>
         <div class="d-flex flex-wrap gap-2">
             <a asp-action="Codici" asp-route-id="@c.Id" class="btn btn-outline-primary btn-sm">Prove e acquisti</a>
             <a asp-action="Dettaglio" asp-route-id="@c.Id" asp-route-eliminati="@(!Model.Eliminati)" class="btn btn-link btn-sm">@(Model.Eliminati ? "Nascondi eliminati" : "Mostra eliminati")</a>
@@ -111,7 +111,7 @@
                     var l = r.Lotto;
                     <tr>
                         <td><strong>@(l.Nome.Length > 0 ? l.Nome : $"Lotto del {l.CreatoIl.ToLocalTime():dd/MM/yyyy HH:mm}")</strong><div class="text-body-secondary">@l.StatoElemento() · <code>@l.Id.ToString()[..8]</code></div></td>
-                        <td>@(l.Piano?.Nome() ?? $"Lotto precedente · {l.Fascia.Nome()}")</td>
+                        <td>@(l.Piano?.Nome() ?? "Lotto precedente")</td>
                         <td class="text-end">@l.Quantita.ToString("N0")<div class="text-body-secondary">@r.Usati usati</div></td>
                         <td>@(l.ScadeIl is { } s ? s.ToLocalTime().ToString("dd/MM/yyyy") : "Nessuna")</td>
                         <td>
