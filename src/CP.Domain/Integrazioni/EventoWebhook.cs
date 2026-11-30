@@ -10,7 +10,7 @@ public enum StatoEvento
     Elaborato,
     /// <summary>L'elaborazione è fallita: si può riprovare.</summary>
     Errore,
-    /// <summary>Ordine o pagamento: lo elabora il motore delle vendite e delle commissioni (fase 4).</summary>
+    /// <summary>Ordine o pagamento arrivato con il motore sospeso (passaggio dal vecchio portale): si elabora dopo.</summary>
     InAttesaMotore,
     /// <summary>Tipo di evento che il portale non usa.</summary>
     Ignorato,
@@ -27,7 +27,7 @@ public sealed class EventoWebhook : Entity
     public string IdEsterno { get; private set; } = "";
     public string Tipo { get; private set; } = "";
     /// <summary>
-    /// Contenuto completo dell'evento, in JSON: serve a elaborarlo dopo (anche dal motore, fase 4). Dopo l'elaborazione si
+    /// Contenuto completo dell'evento, in JSON: serve a elaborarlo dopo (anche dal motore). Dopo l'elaborazione si
     /// svuota, come nel vecchio portale: gli ordini contengono dati dei clienti che il registro degli eventi non deve tenere.
     /// </summary>
     public string Payload { get; private set; } = "";
@@ -70,6 +70,13 @@ public sealed class EventoWebhook : Entity
         UltimoErrore = errore.Length > 1000 ? errore[..1000] : errore;
     }
 
+    /// <summary>Il motore è di nuovo attivo: un evento rimasto in attesa torna in coda.</summary>
+    public void DaElaborare()
+    {
+        if (Stato != StatoEvento.InAttesaMotore) throw new DomainException("L'evento non è in attesa del motore.");
+        Stato = StatoEvento.Ricevuto;
+    }
+
     /// <summary>Rimette in coda un evento andato in errore.</summary>
     public void DaRiprovare()
     {
@@ -85,7 +92,7 @@ public static class NomiEventi
         StatoEvento.Ricevuto => "In coda",
         StatoEvento.Elaborato => "Elaborato",
         StatoEvento.Errore => "Errore",
-        StatoEvento.InAttesaMotore => "In attesa del motore commissioni",
+        StatoEvento.InAttesaMotore => "In attesa: motore sospeso",
         StatoEvento.Ignorato => "Non usato",
         _ => s.ToString(),
     };

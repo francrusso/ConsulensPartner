@@ -1,0 +1,26 @@
+@model (CP.Domain.Campagne.AmbitoCampagna Ambito, CP.Domain.Campagne.ElementoCampagna Elemento, string? Ritorno, bool Bloccato)
+@using CP.Domain.Campagne
+@* Modifica, disattiva/riattiva, elimina/ripristina di una campagna, un lotto o un codice (passano da WooCommerce). *@
+@{
+    var (ambito, e, ritorno, bloccato) = Model;
+    var cambio = e.Eliminato ? AzioneCampagna.Ripristina : e.Attivo ? AzioneCampagna.Disattiva : AzioneCampagna.Attiva;
+}
+<div class="d-flex flex-wrap gap-1">
+    @if (!e.Eliminato)
+    {
+        <a asp-action="Modifica" asp-route-ambito="@ambito" asp-route-id="@e.Id" class="btn btn-outline-secondary btn-sm @(bloccato ? "disabled" : "")">Modifica</a>
+    }
+    <form asp-action="Stato" method="post">
+        <input type="hidden" name="ambito" value="@ambito" /><input type="hidden" name="id" value="@e.Id" />
+        <input type="hidden" name="azione" value="@cambio" /><input type="hidden" name="ritorno" value="@ritorno" />
+        <button type="submit" class="btn btn-outline-secondary btn-sm" disabled="@bloccato">@cambio.Nome()</button>
+    </form>
+    @if (!e.Eliminato)
+    {
+        <form asp-action="Stato" method="post" onsubmit="return confirm('Eliminare: non consentirà nuove prove. Ordini, prove già acquistate e crediti maturati restano. Si può ripristinare (disattivato).');">
+            <input type="hidden" name="ambito" value="@ambito" /><input type="hidden" name="id" value="@e.Id" />
+            <input type="hidden" name="azione" value="@AzioneCampagna.Elimina" /><input type="hidden" name="ritorno" value="@ritorno" />
+            <button type="submit" class="btn btn-outline-danger btn-sm" disabled="@bloccato">Elimina</button>
+        </form>
+    }
+</div>

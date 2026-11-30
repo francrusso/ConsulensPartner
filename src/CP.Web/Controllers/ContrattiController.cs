@@ -68,11 +68,13 @@ public sealed class SchedaContrattoViewModel
     public bool HaPdf { get; init; }
     public StatoContratto? StatoEffettivo { get; init; }
     public List<RinnovoContratto> Storico { get; init; } = [];
+    /// <summary>Commissioni in attesa del suo periodo che l'eliminazione annullerebbe (B1).</summary>
+    public Impatto? InAttesa { get; init; }
 }
 
 /// <summary>Contratti dei collaboratori, con PDF firmato e rinnovo tacito. Le regole economiche hanno la loro pagina.</summary>
 [Authorize(Policy = Policy.Contratti)]
-public sealed class ContrattiController(AppDbContext db, ServizioContratti servizio, TimeProvider orologio) : AppController
+public sealed class ContrattiController(AppDbContext db, ServizioContratti servizio, ServizioCommissioni commissioni, TimeProvider orologio) : AppController
 {
     public async Task<IActionResult> Index(StatoContratto? stato, Guid? collaboratoreId, string? q)
     {
@@ -179,6 +181,7 @@ public sealed class ContrattiController(AppDbContext db, ServizioContratti servi
             Storico = c?.StoricoRinnovi.OrderByDescending(r => r.RinnovatoIl).ToList() ?? [],
             Regole = regole.Select(r => (r.Id, r.Nome, r.Attiva)).ToList(),
             Collaboratori = collaboratori.Select(x => (x.Id, x.Nome, x.Attivo)).ToList(),
+            InAttesa = c is null ? null : await commissioni.InAttesaPerContrattoAsync(c),
         };
     }
 }

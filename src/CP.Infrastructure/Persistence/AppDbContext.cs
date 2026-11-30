@@ -1,3 +1,4 @@
+using CP.Domain.Campagne;
 using CP.Domain.Collaboratori;
 using CP.Domain.Contratti;
 using CP.Domain.Coupons;
@@ -6,6 +7,7 @@ using CP.Domain.Lead;
 using CP.Domain.Materiali;
 using CP.Domain.Registro;
 using CP.Domain.RegoleEconomiche;
+using CP.Domain.Vendite;
 using CP.Infrastructure.Identity;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -27,6 +29,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Segnalazione> Segnalazioni => Set<Segnalazione>();
     public DbSet<Coupon> Coupon => Set<Coupon>();
     public DbSet<EventoWebhook> EventiWebhook => Set<EventoWebhook>();
+    public DbSet<Vendita> Vendite => Set<Vendita>();
+    public DbSet<Commissione> Commissioni => Set<Commissione>();
+    public DbSet<CursoreSincronizzazione> CursoriSincronizzazione => Set<CursoreSincronizzazione>();
+    public DbSet<VenditaDaRiprovare> VenditeDaRiprovare => Set<VenditaDaRiprovare>();
+    public DbSet<Campagna> Campagne => Set<Campagna>();
+    public DbSet<LottoCodici> LottiCodici => Set<LottoCodici>();
+    public DbSet<CodiceCampagna> CodiciCampagna => Set<CodiceCampagna>();
+    public DbSet<ConsegnaCodici> ConsegneCodici => Set<ConsegnaCodici>();
+    public DbSet<OperazioneCampagna> OperazioniCampagna => Set<OperazioneCampagna>();
     /// <summary>
     /// Chiavi che firmano cookie di accesso e link di invito: nel database restano valide anche quando il server riavvia
     /// l'app (altrimenti a ogni riavvio tutti escono e i link già inviati non valgono più).

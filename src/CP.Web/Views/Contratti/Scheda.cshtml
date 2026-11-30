@@ -149,8 +149,14 @@
             </section>
             <section class="card radius-15 p-3 p-md-4">
                 <h2 class="h6 mb-2">Elimina</h2>
-                <p class="small text-body-secondary">L'eliminazione è definitiva; resta traccia nel registro attività. Con il motore delle commissioni (fase 4) annullerà anche le commissioni in attesa del suo periodo.</p>
-                <form asp-action="Elimina" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Eliminare definitivamente il contratto @f.Numero?');">
+                @{
+                    var impatto = Model.InAttesa ?? new Impatto(0, 0);
+                    var avviso = impatto.Numero == 0 ? "Nessuna commissione in attesa verrà annullata."
+                        : $"Verranno annullate {impatto.Numero} commissioni in attesa ({impatto.Totale:N2} €) di vendite del suo periodo.";
+                }
+                <p class="small text-body-secondary">L'eliminazione è definitiva; resta traccia nel registro attività. @avviso</p>
+                <form asp-action="Elimina" asp-route-id="@Model.Id" method="post" onsubmit="return confirm(this.dataset.messaggio);"
+                      data-messaggio="@($"Eliminare definitivamente il contratto {f.Numero}? {avviso}")">
                     <button type="submit" class="btn btn-outline-danger">Elimina contratto</button>
                 </form>
             </section>

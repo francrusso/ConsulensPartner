@@ -1,0 +1,152 @@
+@model CommissioniViewModel
+@using CP.Domain.Coupons
+@using CP.Domain.Vendite
+@{
+    ViewData["Title"] = "Commissioni";
+    string? Pagina(int n) => Url.Action("Index", new { stato = Model.Stato, tipo = Model.Tipo, beneficiarioId = Model.BeneficiarioId, sospese = Model.Sospese, eliminate = Model.Eliminate, pagina = n });
+    var ritorno = Pagina(Model.Pagina);
+    var oggi = DateTime.Today.ToString("yyyy-MM-dd");
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Commissioni</h1>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="small text-body-secondary">@Model.Totale @(Model.Totale == 1 ? "commissione" : "commissioni") · @Model.Somma.ToString("N2") €</span>
+        <a asp-action="Nuova" class="btn btn-outline-primary btn-sm"><i class="ri-add-line" aria-hidden="true"></i> Commissione manuale</a>
+    </div>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div>
+                <label for="beneficiarioId" class="visually-hidden">Beneficiario</label>
+                <select id="beneficiarioId" name="beneficiarioId" class="form-select" aria-label="Filtra per beneficiario">
+                    <option value="">Tutti i beneficiari</option>
+                    @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@(Model.BeneficiarioId == id)">@nome</option> }
+                </select>
+            </div>
+            <div>
+                <label for="stato" class="visually-hidden">Stato</label>
+                <select id="stato" name="stato" class="form-select" aria-label="Filtra per stato">
+                    <option value="">Tutti gli stati</option>
+                    @foreach (var s in Enum.GetValues<StatoCommissione>()) { <option value="@s" selected="@(Model.Stato == s)">@s.Nome()</option> }
+                </select>
+            </div>
+            <div>
+                <label for="tipo" class="visually-hidden">Tipo</label>
+                <select id="tipo" name="tipo" class="form-select" aria-label="Filtra per tipo">
+                    <option value="">Tutti i tipi</option>
+                    @foreach (var t in Enum.GetValues<TipoCommissione>()) { <option value="@t" selected="@(Model.Tipo == t)">@t.Nome()</option> }
+                </select>
+            </div>
+            <div class="form-check align-self-center">
+                <input class="form-check-input" type="checkbox" id="sospese" name="sospese" value="true" checked="@Model.Sospese" />
+                <label class="form-check-label" for="sospese">Solo sospese</label>
+            </div>
+            <div class="form-check align-self-center">
+                <input class="form-check-input" type="checkbox" id="eliminate" name="eliminate" value="true" checked="@Model.Eliminate" />
+                <label class="form-check-label" for="eliminate">Eliminate</label>
+            </div>
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Filtra <i class="ri-filter-3-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <form method="post" id="formSelezione">
+        <input type="hidden" name="ritorno" value="@ritorno" />
+        <div class="card radius-15 p-2 mb-2 d-flex flex-row flex-wrap align-items-end gap-2">
+            <span class="small text-body-secondary align-self-center me-2"><span id="numeroScelte">0</span> scelte</span>
+            <button type="submit" class="btn btn-outline-primary btn-sm" asp-action="Approva">Approva</button>
+            <div class="vr d-none d-md-block"></div>
+            <div><label for="pagataIl" class="form-label small mb-0">Data pagamento</label><input id="pagataIl" name="pagataIl" type="date" value="@oggi" class="form-control form-control-sm" /></div>
+            <div><label for="riferimento" class="form-label small mb-0">Riferimento</label><input id="riferimento" name="riferimento" maxlength="180" class="form-control form-control-sm" placeholder="es. bonifico del 10/12" /></div>
+            <div><label for="note" class="form-label small mb-0">Note</label><input id="note" name="note" maxlength="1000" class="form-control form-control-sm" /></div>
+            <button type="submit" class="btn btn-primary btn-sm" asp-action="Paga">Segna pagate</button>
+        </div>
+        <p class="small text-body-secondary mb-2">Si approvano solo le commissioni in attesa e si pagano solo quelle da pagare; le sospese (ordine non pagabile) restano fuori.</p>
+
+        <div class="card radius-15 table-responsive p-1 customer-results">
+            <table class="table mb-0 align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col"><input class="form-check-input" type="checkbox" id="tutte" aria-label="Scegli tutte" /></th>
+                        <th scope="col">Data</th>
+                        <th scope="col">Beneficiario</th>
+                        <th scope="col">Vendita</th>
+                        <th scope="col">Tipo</th>
+                        <th scope="col" class="text-end">Importo</th>
+                        <th scope="col">Stato</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Righe.Count == 0)
+                    {
+                        <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-money-euro-circle-line"></i></span><div>Nessuna commissione</div></td></tr>
+                    }
+                    @foreach (var r in Model.Righe)
+                    {
+                        var k = r.Commissione;
+                        <tr>
+                            <td><input class="form-check-input" type="checkbox" name="ids" value="@k.Id" aria-label="Scegli la commissione" data-scelta /></td>
+                            <td data-label="Data" class="text-nowrap">@((r.Vendita?.DataCompetenza ?? k.CreatoIl).ToLocalTime().ToString("dd/MM/yyyy"))</td>
+                            <td data-label="Beneficiario"><a asp-action="Modifica" asp-route-id="@k.Id">@r.Beneficiario</a>@if (k.Motivo is { } m) { <div class="small text-body-secondary">@m</div> }</td>
+                            <td data-label="Vendita">@if (r.Vendita is { } v) { <a asp-controller="Vendite" asp-action="Dettaglio" asp-route-id="@v.Id">@v.Piattaforma.Nome() @v.IdEsterno</a> } else { <span class="text-body-secondary">—</span> }</td>
+                            <td data-label="Tipo">@k.Tipo.Nome()@(k.Manuale && k.Tipo is not (TipoCommissione.Manuale or TipoCommissione.Rettifica) ? " · manuale" : "")@if (k.Dettaglio is { } d && d.Fase != FaseCommissione.Rettifica) { <div class="small text-body-secondary">@d.Fase.Nome()</div> }</td>
+                            <td data-label="Importo" class="text-end text-nowrap">@k.Importo.ToString("N2") @k.Valuta</td>
+                            <td data-label="Stato"><partial name="_StatoCommissione" model="k" />@if (k.PagataIl is { } p) { <div class="small text-body-secondary">@p.ToLocalTime().ToString("dd/MM/yyyy") · @k.RiferimentoPagamento</div> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </form>
+    <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+</section>
+
+<div class="row g-3 mt-1">
+    <div class="col-lg-6">
+        <section class="card radius-15 p-3 p-md-4 h-100">
+            <h2 class="h6 mb-1">Pagamenti mensili</h2>
+            @if (Model.PagamentiMensili is { } pm)
+            {
+                <p class="small text-body-secondary mb-2">
+                    Dal giorno 10 (ora italiana) le commissioni da pagare di <strong>@Model.NomePagamentiMensili</strong> con competenza nei mesi
+                    precedenti si segnano pagate con il riferimento AUTO-MENSILE-@pm.Scadenza. Non si sposta denaro.
+                    @(Model.PagamentiMensiliAutomatici ? "Il servizio lo fa da sé ogni ora." : "Il servizio automatico è spento: si registra da qui.")
+                </p>
+                <p class="mb-2">Pronte ora: <strong>@pm.Pagabili</strong> (@pm.Totale.ToString("N2") €)</p>
+                <form asp-action="PagamentiMensili" method="post" onsubmit="return confirm('Segnare pagate @pm.Pagabili commissioni? Non viene eseguito nessun pagamento.');">
+                    <button type="submit" class="btn btn-outline-primary btn-sm" disabled="@(pm.Pagabili == 0)">Registra ora</button>
+                </form>
+            }
+            else
+            {
+                <p class="small text-body-secondary mb-0">Non configurati: il collaboratore va indicato in <code>PagamentiMensili:CollaboratoreId</code>.</p>
+            }
+        </section>
+    </div>
+    <div class="col-lg-6">
+        <section class="card radius-15 p-3 p-md-4 h-100">
+            <h2 class="h6 mb-1">Ricalcolo storico di un coupon</h2>
+            <p class="small text-body-secondary mb-2">Rifà le commissioni automatiche di tutte le vendite del coupon con le regole di oggi: anche quelle già approvate tornano in attesa. Pagate e manuali restano. Il registro attività conserva prima e dopo.</p>
+            <form asp-action="RicalcolaCoupon" method="post" class="d-flex flex-wrap gap-2" onsubmit="return confirm('Ricalcolare tutte le commissioni del coupon? Le approvate torneranno in attesa.');">
+                <select name="couponId" class="form-select form-select-sm w-auto" aria-label="Coupon da ricalcolare" required>
+                    <option value="">Scegli un coupon…</option>
+                    @foreach (var (id, codice) in Model.Coupon) { <option value="@id">@codice</option> }
+                </select>
+                <button type="submit" class="btn btn-outline-danger btn-sm">Ricalcola</button>
+            </form>
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const caselle = () => Array.from(document.querySelectorAll('[data-scelta]'));
+            const conta = () => document.getElementById('numeroScelte').textContent = caselle().filter(c => c.checked).length;
+            document.getElementById('tutte').addEventListener('change', e => { caselle().forEach(c => c.checked = e.target.checked); conta(); });
+            document.getElementById('formSelezione').addEventListener('change', conta);
+        })();
+    </script>
+}

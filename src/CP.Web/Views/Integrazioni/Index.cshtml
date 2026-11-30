@@ -49,12 +49,17 @@
 <section class="card radius-15 p-3 p-md-4 mt-3">
     <h2 class="h6 mb-1">Sincronizzazione</h2>
     <p class="small text-body-secondary mb-3">
-        Importa i coupon partner di WooCommerce e Stripe e crea o collega i collaboratori proprietari dei coupon del vecchio plugin.
-        I coupon gestiti dal portale non cambiano. Le vendite e le commissioni arrivano con il motore delle commissioni.
+        Importa i coupon partner di WooCommerce e Stripe, crea o collega i collaboratori proprietari dei coupon del vecchio plugin e
+        registra le vendite (ordini dall'ultima sincronizzazione meno 7 giorni, anche i rinnovi con attribuzione ereditata) con le
+        loro commissioni. I coupon gestiti dal portale non cambiano; le vendite che non si riescono a registrare si riprovano la volta dopo.
     </p>
+    @if (Model.MotoreSospeso)
+    {
+        <div class="alert alert-warning small">Il motore delle commissioni è sospeso (<code>Motore:Sospeso</code>): ordini e pagamenti dei webhook restano in attesa con i loro dati.</div>
+    }
     @if (Model.InCorso is { } inCorso) { <div class="alert alert-info small">Sincronizzazione in corso (@inCorso): attendi che finisca.</div> }
     <div class="d-flex flex-wrap gap-2">
-        @foreach (var (ambito, testo) in new[] { (AmbitoSincronizzazione.Tutto, "Sincronizza tutto"), (AmbitoSincronizzazione.Coupon, "Solo coupon"), (AmbitoSincronizzazione.Collaboratori, "Solo collaboratori") })
+        @foreach (var (ambito, testo) in new[] { (AmbitoSincronizzazione.Tutto, "Sincronizza tutto"), (AmbitoSincronizzazione.Coupon, "Solo coupon"), (AmbitoSincronizzazione.Collaboratori, "Solo collaboratori"), (AmbitoSincronizzazione.Vendite, "Solo vendite") })
         {
             <form asp-action="Sincronizza" method="post">
                 <input type="hidden" name="ambito" value="@ambito" />
@@ -64,9 +69,32 @@
     </div>
 </section>
 
+@if (Model.DaRiprovare.Count > 0)
+{
+    <section class="card radius-15 p-3 p-md-4 mt-3">
+        <h2 class="h6 mb-1">Vendite da riprovare</h2>
+        <p class="small text-body-secondary mb-2">Ordini e pagamenti che la sincronizzazione non è riuscita a registrare: si riprovano a ogni sincronizzazione delle vendite.</p>
+        <div class="table-responsive">
+            <table class="table table-sm mb-0 align-middle small">
+                <thead><tr><th scope="col">Piattaforma</th><th scope="col">Id</th><th scope="col">Errore</th><th scope="col">Tentativi</th><th scope="col">Ultimo tentativo</th></tr></thead>
+                <tbody>
+                    @foreach (var v in Model.DaRiprovare)
+                    {
+                        <tr><td>@v.Piattaforma.Nome()</td><td><code>@v.IdEsterno</code></td><td class="text-danger">@v.Errore</td><td>@v.Tentativi</td><td>@v.UltimoTentativoIl.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
 <section class="card radius-15 p-3 p-md-4 mt-3">
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
         <h2 class="h6 mb-0">Ultimi eventi dei webhook</h2>
+        @if (Model.ConteggiEventi.GetValueOrDefault(StatoEvento.InAttesaMotore) is var inAttesa && inAttesa > 0 && !Model.MotoreSospeso)
+        {
+            <form asp-action="ElaboraInAttesa" method="post"><button type="submit" class="btn btn-outline-primary btn-sm">Elabora i @inAttesa eventi in attesa</button></form>
+        }
         <div class="d-flex flex-wrap gap-1">
             @foreach (var (stato, n) in Model.ConteggiEventi.OrderBy(x => x.Key)) { <span class="badge @ClasseEvento(stato)">@stato.Nome(): @n</span> }
         </div>

@@ -12,7 +12,7 @@ using Coupon = CP.Domain.Coupons.Coupon;
 
 namespace CP.Web.Infrastruttura;
 
-public enum AmbitoSincronizzazione { Tutto, Coupon, Collaboratori }
+public enum AmbitoSincronizzazione { Tutto, Coupon, Collaboratori, Vendite }
 
 public sealed class RisultatoPiattaforma
 {
@@ -35,7 +35,8 @@ public sealed class RisultatoCollaboratori
     public List<string> Errori { get; } = [];
 }
 
-public sealed record RisultatoSincronizzazione(RisultatoCoupon? Coupon, RisultatoCollaboratori? Collaboratori);
+public sealed record RisultatoSincronizzazione(RisultatoCoupon? Coupon, RisultatoCollaboratori? Collaboratori,
+    (RisultatoVendite WooCommerce, RisultatoVendite Stripe)? Vendite = null);
 
 /// <summary>Una sola sincronizzazione alla volta, come nel vecchio portale (le due insieme si pesterebbero i piedi).</summary>
 public sealed class BloccoSincronizzazione
@@ -70,7 +71,7 @@ public sealed class BloccoSincronizzazione
 /// i collegamenti e le fotografie (id, utilizzi). Gli altri coupon del negozio non entrano.
 /// </summary>
 public sealed class SincronizzazioneIntegrazioni(AppDbContext db, IClienteWooCommerce woo, IClienteStripe stripe, BloccoSincronizzazione blocco,
-    RegistroAttivita registro, TimeProvider orologio, ILogger<SincronizzazioneIntegrazioni> logger)
+    RegistroAttivita registro, TimeProvider orologio, ServizioVendite vendite, ILogger<SincronizzazioneIntegrazioni> logger)
 {
     private DateTime Adesso => orologio.GetUtcNow().UtcDateTime;
 
@@ -81,8 +82,13 @@ public sealed class SincronizzazioneIntegrazioni(AppDbContext db, IClienteWooCom
         if (permesso is null) return null;
         var coupon = ambito is AmbitoSincronizzazione.Tutto or AmbitoSincronizzazione.Coupon ? await CouponAsync(ct) : null;
         var collaboratori = ambito is AmbitoSincronizzazione.Tutto or AmbitoSincronizzazione.Collaboratori ? await CollaboratoriAsync(ct) : null;
-        var risultato = new RisultatoSincronizzazione(coupon, collaboratori);
-        await registro.RegistraAsync("integrazione.sincronizzata", "integrazione", null, dopo: new { ambito = ambito.ToString(), risultato });
+        var venduto = ambito is AmbitoSincronizzazione.Tutto or AmbitoSincronizzazione.Vendite ? await vendite.SincronizzaAsync(ct) : ((RisultatoVendite, RisultatoVendite)?)null;
+        var risultato = new RisultatoSincronizzazione(coupon, collaboratori, venduto);
+        await registro.RegistraAsync("integrazione.sincronizzata", "integrazione", null, dopo: new
+        {
+            ambito = ambito.ToString(), coupon, collaboratori,
+            vendite = venduto is { } v ? new { woocommerce = v.Item1, stripe = v.Item2 } : null,
+        });
         return risultato;
     }
 
@@ -252,6 +258,9 @@ public sealed class SincronizzazioneIntegrazioni(AppDbContext db, IClienteWooCom
                 foreach (var coupon in gruppo) coupon.AssegnaProprietarioImportato(collaboratore.Id, Adesso);
                 await db.SaveChangesAsync(ct);
                 r.CouponAssegnati += gruppo.Count();
+                // Le vendite già registrate con questi coupon vanno al nuovo proprietario.
+                vendite.Dimentica();
+                foreach (var coupon in gruppo) await vendite.RicalcolaCouponAsync(coupon.Id, ct: ct);
             }
             // Questi errori arrivano prima di qualsiasi modifica: si passa al proprietario successivo.
             catch (Exception ex) when (ex is DomainException or ErroreWooCommerce)
@@ -267,7 +276,6 @@ public sealed class SincronizzazioneIntegrazioni(AppDbContext db, IClienteWooCom
                 break;
             }
         }
-        // Il ricalcolo delle vendite dei coupon assegnati arriva con il motore (fase 4).
         return r;
     }
 

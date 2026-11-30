@@ -1,0 +1,69 @@
+@model ModificaElementoViewModel
+@using CP.Domain.Campagne
+@{
+    ViewData["Title"] = $"Modifica {Model.Ambito.Nome()}";
+    ViewData["Percorso"] = new List<(string, string?)> { ("Campagne Revolut", Url.Action("Index")), ("Campagna", Url.Action("Dettaglio", new { id = Model.CampagnaId })) };
+    var codice = Model.Elemento as CodiceCampagna;
+    var lotto = Model.Lotto;
+    var usato = codice?.Usato == true;
+    var pianoFisso = lotto?.Piano is not null;
+    DateTime? scadenza = codice is not null && lotto is not null ? codice.ScadenzaEffettiva(lotto) : lotto?.ScadeIl;
+    var fascia = codice?.Fascia ?? lotto?.Fascia;
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-8">
+        <form asp-action="Modifica" asp-route-ambito="@Model.Ambito" asp-route-id="@Model.Elemento.Id" method="post" class="card radius-15 p-3 p-md-4" novalidate>
+            <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
+            <p class="small text-body-secondary">La modifica vale dopo la conferma di WooCommerce. I benefici dei codici già utilizzati restano invariati e i codici conservano il testo già consegnato.</p>
+            <div class="row g-3">
+                @if (Model.Ambito == AmbitoCampagna.Campagna)
+                {
+                    var f = Model.FormCampagna!;
+                    <div class="col-12">
+                        <label for="Nome" class="form-label">Nome campagna</label>
+                        <input id="Nome" name="Nome" value="@f.Nome" maxlength="180" class="form-control" required />
+                    </div>
+                    <partial name="_ProdottiCampagna" model="f" />
+                }
+                else
+                {
+                    @if (Model.Ambito == AmbitoCampagna.Lotto)
+                    {
+                        <div class="col-12"><label for="nome" class="form-label">Nome lotto</label><input id="nome" name="nome" value="@lotto!.Nome" maxlength="180" class="form-control" /></div>
+                    }
+                    else
+                    {
+                        <div class="col-12"><label for="nota" class="form-label">Nota interna</label><input id="nota" name="nota" value="@codice!.Nota" maxlength="500" class="form-control" /></div>
+                    }
+                    <div class="col-md-6">
+                        <label for="fascia" class="form-label">Beneficio</label>
+                        <select id="fascia" name="fascia" class="form-select" disabled="@(pianoFisso || usato)">
+                            @foreach (var x in Enum.GetValues<FasciaBeneficio>()) { <option value="@x" selected="@(fascia == x)">@x.Nome()</option> }
+                        </select>
+                        @if (pianoFisso) { <p class="small text-body-secondary mt-1 mb-0">Il beneficio lo decide il piano Revolut (@lotto!.Piano!.Value.Nome()).</p> }
+                    </div>
+                    <div class="col-md-6">
+                        <label for="scadeIl" class="form-label">Attivabile fino al (facoltativo)</label>
+                        <input id="scadeIl" name="scadeIl" type="datetime-local" step="1" value="@scadenza?.ToLocalTime().ToString("yyyy-MM-ddTHH:mm:ss")" class="form-control" disabled="@usato" />
+                        @if (codice is not null && !usato)
+                        {
+                            <div class="form-check mt-1">
+                                <input class="form-check-input" type="checkbox" id="cambiaScadenza" name="cambiaScadenza" value="true" checked="@codice.ScadenzaPersonalizzata" />
+                                <label class="form-check-label small" for="cambiaScadenza">Scadenza propria del codice (altrimenti vale quella del lotto)</label>
+                            </div>
+                        }
+                    </div>
+                    @if (usato) { <p class="small text-body-secondary">Questo codice è già utilizzato: si cambia solo la nota; beneficio e scadenza restano.</p> }
+                }
+            </div>
+            <div class="d-flex justify-content-end gap-2 mt-4">
+                <a asp-action="Dettaglio" asp-route-id="@Model.CampagnaId" class="btn btn-outline-secondary">Annulla</a>
+                <button type="submit" class="btn btn-primary">Salva e sincronizza</button>
+            </div>
+        </form>
+    </div>
+</div>

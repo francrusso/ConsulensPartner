@@ -30,7 +30,7 @@ public sealed record EsitoPiattaforma(Piattaforma Piattaforma, EsitoOperazione E
 /// (con il messaggio) e il prossimo salvataggio riprova. Le piattaforme tolte vengono disattivate.
 /// </summary>
 public sealed class ServizioCoupon(AppDbContext db, IClienteWooCommerce woo, IClienteStripe stripe, RegistroAttivita registro,
-    TimeProvider orologio, ILogger<ServizioCoupon> logger)
+    TimeProvider orologio, ServizioVendite vendite, ILogger<ServizioCoupon> logger)
 {
     private DateTime Adesso => orologio.GetUtcNow().UtcDateTime;
 
@@ -71,7 +71,8 @@ public sealed class ServizioCoupon(AppDbContext db, IClienteWooCommerce woo, ICl
             esiti.Add(esito);
         }
         await db.SaveChangesAsync(ct);
-        // Il ricalcolo delle commissioni già registrate con questo coupon arriva con il motore delle vendite (fase 4).
+        // Proprietario, associati o beneficiari possono essere cambiati: le commissioni in attesa delle sue vendite si rifanno.
+        await vendite.RicalcolaCouponAsync(coupon.Id, ct: ct);
         return (coupon, esiti);
     }
 
@@ -95,10 +96,10 @@ public sealed class ServizioCoupon(AppDbContext db, IClienteWooCommerce woo, ICl
     public async Task<IReadOnlyList<EsitoPiattaforma>> EliminaAsync(Coupon coupon, CancellationToken ct = default)
     {
         var lead = await db.Segnalazioni.CountAsync(s => s.CouponId == coupon.Id, ct);
-        // Le vendite arrivano con il motore (fase 4): da allora anche loro bloccano l'eliminazione.
+        var conVendite = await db.Vendite.CountAsync(v => v.CouponId == coupon.Id, ct);
         var esterni = coupon.UtilizziEsterni;
-        if (lead > 0 || esterni > 0)
-            throw new DomainException($"Il coupon non può essere eliminato perché ha uno storico collegato ({lead} lead"
+        if (conVendite > 0 || lead > 0 || esterni > 0)
+            throw new DomainException($"Il coupon non può essere eliminato perché ha uno storico collegato ({conVendite} vendite, {lead} lead"
                 + $"{(esterni > 0 ? $", {esterni} utilizzi esterni" : "")}). Puoi disattivarlo per impedirne nuovi utilizzi.");
 
         var esiti = new List<EsitoPiattaforma>();

@@ -180,8 +180,12 @@ else if (nuova && Model.AnalisiDisponibile)
 
 @if (!nuova && f.Attiva)
 {
+    var impatto = Model.InAttesa ?? new Impatto(0, 0);
+    var avviso = $"È usata da {Model.Contratti} {(Model.Contratti == 1 ? "contratto" : "contratti")}. "
+        + (impatto.Numero == 0 ? "Nessuna commissione in attesa verrà annullata." : $"Verranno annullate {impatto.Numero} commissioni in attesa ({impatto.Totale:N2} €), anche di vendite di quando la regola valeva.");
     <form asp-action="Disattiva" asp-route-id="@Model.Id" method="post" class="mt-3 text-end"
-          onsubmit="return confirm('Disattivare la regola? È usata da @Model.Contratti @(Model.Contratti == 1 ? "contratto" : "contratti"). Quando ci saranno le commissioni (fase 4), quelle in attesa dei contratti che la usano verranno annullate.');">
+          onsubmit="return confirm(this.dataset.messaggio);" data-messaggio="@($"Disattivare la regola? {avviso}")">
+        <p class="small text-body-secondary mb-2">@avviso</p>
         <button type="submit" class="btn btn-outline-danger">Disattiva regola</button>
     </form>
 }

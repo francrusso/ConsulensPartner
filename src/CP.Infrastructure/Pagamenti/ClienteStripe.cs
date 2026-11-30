@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Stripe;
+using Stripe.Checkout;
 
 namespace CP.Infrastructure.Pagamenti;
 
@@ -34,6 +36,17 @@ public interface IClienteStripe
     Task DisattivaPromozioneAsync(string idCodicePromozionale, CancellationToken ct = default);
     /// <summary>Verifica della connessione: codici promozionali attivi (almeno uno?) e valute del saldo.</summary>
     Task<string> RiepilogoAsync(CancellationToken ct = default);
+
+    // Letture per il motore delle vendite, nel JSON delle API di Stripe (lo stesso dei webhook).
+    /// <summary>Sessione di checkout con i codici promozionali espansi.</summary>
+    Task<JsonElement> SessioneAsync(string id, CancellationToken ct = default);
+    /// <summary>Abbonamento con i codici promozionali espansi.</summary>
+    Task<JsonElement> AbbonamentoAsync(string id, CancellationToken ct = default);
+    Task<JsonElement> FatturaAsync(string id, CancellationToken ct = default);
+    /// <summary>Sessioni di checkout create da <paramref name="dal"/> (tutte se null).</summary>
+    Task<List<JsonElement>> SessioniAsync(DateTime? dal, CancellationToken ct = default);
+    /// <summary>Fatture pagate dei rinnovi d'abbonamento (<c>subscription_cycle</c>) create da <paramref name="dal"/>.</summary>
+    Task<List<JsonElement>> FattureRinnovoAsync(DateTime? dal, CancellationToken ct = default);
 }
 
 /// <summary>Le stesse chiamate di <c>lib/integrations/stripe.ts</c> del vecchio portale, con la libreria ufficiale.</summary>
@@ -91,6 +104,34 @@ internal sealed class ClienteStripe(IOptions<OpzioniStripe> opzioni, HttpClient 
         var valute = string.Join(", ", saldo.Available.Select(a => a.Currency.ToUpperInvariant()).Distinct());
         return $"{(codici.Data.Count > 0 ? "codici promozionali attivi presenti" : "nessun codice promozionale attivo")}; valute del saldo: {(valute.Length > 0 ? valute : "—")}";
     });
+
+    public Task<JsonElement> SessioneAsync(string id, CancellationToken ct = default) => Chiama(async () =>
+        Json(await new SessionService(Client).GetAsync(id, new SessionGetOptions { Expand = ["discounts.promotion_code"] }, cancellationToken: ct)));
+
+    public Task<JsonElement> AbbonamentoAsync(string id, CancellationToken ct = default) => Chiama(async () =>
+        Json(await new SubscriptionService(Client).GetAsync(id, new SubscriptionGetOptions { Expand = ["discounts.promotion_code"] }, cancellationToken: ct)));
+
+    public Task<JsonElement> FatturaAsync(string id, CancellationToken ct = default) => Chiama(async () =>
+        Json(await new InvoiceService(Client).GetAsync(id, cancellationToken: ct)));
+
+    public Task<List<JsonElement>> SessioniAsync(DateTime? dal, CancellationToken ct = default) => Chiama(async () =>
+    {
+        var elenco = new List<JsonElement>();
+        var opzioni = new SessionListOptions { Limit = 100, Expand = ["data.discounts.promotion_code"], Created = dal is { } d ? new DateRangeOptions { GreaterThanOrEqual = d } : null };
+        await foreach (var x in new SessionService(Client).ListAutoPagingAsync(opzioni, cancellationToken: ct)) elenco.Add(Json(x));
+        return elenco;
+    });
+
+    public Task<List<JsonElement>> FattureRinnovoAsync(DateTime? dal, CancellationToken ct = default) => Chiama(async () =>
+    {
+        var elenco = new List<JsonElement>();
+        var opzioni = new InvoiceListOptions { Limit = 100, Status = "paid", Created = dal is { } d ? new DateRangeOptions { GreaterThanOrEqual = d } : null };
+        await foreach (var x in new InvoiceService(Client).ListAutoPagingAsync(opzioni, cancellationToken: ct))
+            if (x.BillingReason == "subscription_cycle") elenco.Add(Json(x));
+        return elenco;
+    });
+
+    private static JsonElement Json(StripeEntity e) => JsonDocument.Parse(e.ToJson()).RootElement.Clone();
 
     private static CouponCreateOptions Coupon(PromozioneStripe p) => new()
     {

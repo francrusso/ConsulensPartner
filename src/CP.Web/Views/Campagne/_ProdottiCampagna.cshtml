@@ -1,0 +1,23 @@
+@model CampagnaForm
+@* Prodotti dell'offerta: prove per regime, apertura P.IVA e piani acquistabili dopo la prova (id WooCommerce). *@
+<div class="col-md-4">
+    <label for="Forfettario" class="form-label">Prova forfettario (ID)</label>
+    <input id="Forfettario" name="Forfettario" type="number" min="1" value="@Model.Forfettario" class="form-control" required />
+</div>
+<div class="col-md-4">
+    <label for="Semplificato" class="form-label">Prova semplificato (ID)</label>
+    <input id="Semplificato" name="Semplificato" type="number" min="1" value="@Model.Semplificato" class="form-control" required />
+</div>
+<div class="col-md-4">
+    <label for="Ordinario" class="form-label">Prova ordinario (ID)</label>
+    <input id="Ordinario" name="Ordinario" type="number" min="1" value="@Model.Ordinario" class="form-control" required />
+</div>
+<div class="col-md-4">
+    <label for="Apertura" class="form-label">Apertura P.IVA (ID)</label>
+    <input id="Apertura" name="Apertura" type="number" min="1" value="@Model.Apertura" class="form-control" required />
+</div>
+<div class="col-md-8">
+    <label for="Annuali" class="form-label">Piani acquistabili dopo la prova (ID)</label>
+    <input id="Annuali" name="Annuali" value="@Model.Annuali" class="form-control" required />
+    <p class="small text-body-secondary mt-1 mb-0">Gli ID principali comprendono tutte le varianti mensili, trimestrali e annuali.</p>
+</div>

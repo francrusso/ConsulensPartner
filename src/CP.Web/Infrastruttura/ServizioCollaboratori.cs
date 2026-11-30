@@ -19,7 +19,7 @@ public sealed record AccessoPartner(ApplicationUser Utente, StatoAccesso Stato);
 /// quando lo staff la cambia, cambia subito anche quella dell'utente collegato; un collaboratore sospeso non entra più.
 /// </summary>
 public sealed class ServizioCollaboratori(AppDbContext db, UserManager<ApplicationUser> users, ServizioAccessi accessi,
-    RegistroAttivita registro, TimeProvider orologio)
+    RegistroAttivita registro, TimeProvider orologio, ServizioVendite vendite)
 {
     private DateTime Adesso => orologio.GetUtcNow().UtcDateTime;
 
@@ -46,11 +46,12 @@ public sealed class ServizioCollaboratori(AppDbContext db, UserManager<Applicati
 
     /// <summary>
     /// Aggiorna un collaboratore. Se ha un accesso, nome ed email dell'utente si allineano subito (le sessioni aperte decadono
-    /// se cambia l'email). Il ricalcolo delle retrocessioni di rete al cambio del superiore arriva con il motore (fase 4).
+    /// se cambia l'email). Se cambia il superiore si ricalcolano le retrocessioni di rete delle sue vendite e dei subordinati.
     /// </summary>
     public async Task AggiornaAsync(Collaboratore c, DatiCollaboratore d)
     {
         var prima = Fotografia(c);
+        var superiorePrima = c.SuperioreId;
         var emailPrima = c.Email;
         c.Aggiorna(d.Nome, d.Email, d.Tipo, d.Sezioni, d.Slug, Adesso);
         c.ImpostaSuperiore(d.SuperioreId, await SuperioriAsync(), Adesso);
@@ -71,6 +72,7 @@ public sealed class ServizioCollaboratori(AppDbContext db, UserManager<Applicati
                 if (cambiaEmail) Controlla(await users.UpdateSecurityStampAsync(utente));
             }
         });
+        if (superiorePrima != c.SuperioreId) await vendite.RicalcolaReteDallaFonteAsync(c.Id);
     }
 
     /// <summary>Sospende il collaboratore e il suo accesso: le sessioni aperte decadono entro 5 minuti.</summary>

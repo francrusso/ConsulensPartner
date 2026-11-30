@@ -1,0 +1,109 @@
+@model CodiciViewModel
+@using CP.Domain.Campagne
+@{
+    var c = Model.Campagna;
+    ViewData["Title"] = "Prove e acquisti";
+    ViewData["Percorso"] = new List<(string, string?)> { ("Campagne Revolut", Url.Action("Index")), (c.Nome, Url.Action("Dettaglio", new { id = c.Id })) };
+    string? Pagina(int n) => Url.Action("Codici", new { id = c.Id, lottoId = Model.LottoId, piano = Model.Piano, uso = Model.Uso, eliminati = Model.Eliminati, pagina = n });
+    var ritorno = Pagina(Model.Pagina);
+    var adesso = DateTime.UtcNow;
+    string Euro(int centesimi) => (centesimi / 100m).ToString("C", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Prove e acquisti · @c.Nome</h1>
+    <span class="small text-body-secondary">@Model.Totale.ToString("N0") codici</span>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Codici" method="get" class="invoice-filter-bar customer-filter-form">
+        <input type="hidden" name="id" value="@c.Id" />
+        <div class="invoice-filter-toolbar">
+            <div>
+                <label for="lottoId" class="visually-hidden">Lotto</label>
+                <select id="lottoId" name="lottoId" class="form-select" aria-label="Filtra per lotto">
+                    <option value="">Tutti i lotti</option>
+                    @foreach (var l in Model.Lotti) { <option value="@l.Id" selected="@(Model.LottoId == l.Id)">@(l.Nome.Length > 0 ? l.Nome : $"Lotto del {l.CreatoIl.ToLocalTime():dd/MM/yyyy}") · @l.Quantita</option> }
+                </select>
+            </div>
+            <div>
+                <label for="piano" class="visually-hidden">Piano</label>
+                <select id="piano" name="piano" class="form-select" aria-label="Filtra per piano">
+                    <option value="">Tutti i piani</option>
+                    @foreach (var p in PianiRevolut.Tutti) { <option value="@p" selected="@(Model.Piano == p)">@p.Nome()</option> }
+                </select>
+            </div>
+            <div>
+                <label for="uso" class="visually-hidden">Utilizzo</label>
+                <select id="uso" name="uso" class="form-select" aria-label="Filtra per utilizzo">
+                    <option value="tutti" selected="@(Model.Uso == "tutti")">Tutti i codici</option>
+                    <option value="usati" selected="@(Model.Uso == "usati")">Codici usati</option>
+                    <option value="liberi" selected="@(Model.Uso == "liberi")">Codici non usati</option>
+                </select>
+            </div>
+            <div class="form-check align-self-center">
+                <input class="form-check-input" type="checkbox" id="eliminati" name="eliminati" value="true" checked="@Model.Eliminati" />
+                <label class="form-check-label" for="eliminati">Eliminati</label>
+            </div>
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Filtra <i class="ri-filter-3-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+        <p class="small text-body-secondary mb-0">Un codice è usato quando ha un ordine di prova, anche in attesa di pagamento. Le prove partono alla conferma dell'ordine; aggiorna gli utilizzi dei lotti per vedere inizio e fine.</p>
+        <a asp-action="EsportaAcquisti" asp-route-id="@c.Id" asp-route-lottoId="@Model.LottoId" asp-route-piano="@Model.Piano" asp-route-eliminati="@Model.Eliminati" class="btn btn-outline-primary btn-sm"><i class="ri-download-2-line" aria-hidden="true"></i> Esporta acquisti (EN)</a>
+    </div>
+
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle small">
+            <thead>
+                <tr><th scope="col">Cliente / codice</th><th scope="col">Ordine prova</th><th scope="col">Fine prova</th><th scope="col">Apertura</th><th scope="col">Ordine piano</th><th scope="col">Credito usato / residuo</th><th scope="col">Stato</th><th scope="col">Azioni</th></tr>
+            </thead>
+            <tbody>
+                @if (Model.Righe.Count == 0) { <tr><td colspan="8" class="elenco-vuoto"><div>Nessun codice</div></td></tr> }
+                @foreach (var r in Model.Righe)
+                {
+                    var k = r.Codice;
+                    var u = k.Utilizzo;
+                    <tr>
+                        <td data-label="Cliente / codice">
+                            <strong>@(u.ClienteNome.Length > 0 ? u.ClienteNome : u.ClienteId > 0 ? $"Cliente #{u.ClienteId}" : "Non assegnato")</strong>
+                            <div>
+                                <code>@(r.Testo ?? k.Etichetta)</code>
+                                @if (r.Testo is { } testo) { <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-copia="@testo" title="Copia il codice"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button> }
+                            </div>
+                            <div class="text-body-secondary">@(r.Lotto.Piano?.Nome() ?? $"Lotto precedente · {(k.Fascia ?? r.Lotto.Fascia).Nome()}")@(k.Nota.Length > 0 ? $" · {k.Nota}" : "")</div>
+                        </td>
+                        <td data-label="Ordine prova">@(u.OrdineProvaId > 0 ? $"#{u.OrdineProvaId}" : "—")@if (u.Regime is not null) { <div class="text-body-secondary">@UtilizzoCodice.NomeRegime(u.Regime)</div> }</td>
+                        <td data-label="Fine prova">@(UtilizzoCodice.Data(u.FineProva)?.ToLocalTime().ToString("dd/MM/yyyy") ?? "—")</td>
+                        <td data-label="Apertura">@(u.AperturaInclusa ? "Inclusa" : u.AperturaPagata ? "Pagata" : u.TipoRichiesta.Length > 0 ? u.TipoRichiesta : "—")</td>
+                        <td data-label="Ordine piano">@(u.OrdinePianoId > 0 ? $"#{u.OrdinePianoId}{(u.PianoPagato ? " · pagato" : "")}" : "—")</td>
+                        <td data-label="Credito">@(u.ConCredito ? $"{Euro(u.CreditoUsato)} / {Euro(u.CreditoResiduo)}" : "—")</td>
+                        <td data-label="Stato"><span class="badge bg-light text-dark border">@u.Stato(adesso)</span>@if (!k.Attivo || k.Eliminato) { <div class="text-body-secondary">@k.StatoElemento()</div> }</td>
+                        <td data-label="Azioni">
+                            <div class="d-flex flex-wrap gap-1 mb-1">
+                                @if (u.Usato && u.InizioProva is null && !u.Revocato)
+                                {
+                                    <form asp-action="AttivaProva" method="post"><input type="hidden" name="codiceId" value="@k.Id" /><input type="hidden" name="ritorno" value="@ritorno" /><button type="submit" class="btn btn-outline-primary btn-sm">Attiva prova</button></form>
+                                }
+                                @if (!u.Usato && !u.Revocato)
+                                {
+                                    <form asp-action="Revoca" method="post" onsubmit="return confirm('Revocare il codice? Non potrà più essere usato.');"><input type="hidden" name="codiceId" value="@k.Id" /><input type="hidden" name="ritorno" value="@ritorno" /><button type="submit" class="btn btn-outline-danger btn-sm">Revoca</button></form>
+                                }
+                            </div>
+                            <partial name="_AzioniStato" model="(AmbitoCampagna.Codice, (ElementoCampagna)k, ritorno, Model.InSospeso)" />
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+</section>
+
+@section Scripts {
+    <script>
+        document.querySelectorAll('[data-copia]').forEach(b => b.addEventListener('click', async () => {
+            try { await navigator.clipboard.writeText(b.dataset.copia); b.title = 'Copiato'; b.classList.add('text-success'); }
+            catch { alert('Copia automatica non disponibile: seleziona il codice e copialo a mano.'); }
+        }));
+    </script>
+}

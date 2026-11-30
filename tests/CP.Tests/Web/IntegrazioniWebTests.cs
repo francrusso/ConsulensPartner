@@ -260,15 +260,16 @@ public sealed class IntegrazioniWebTests : IDisposable
         Assert.Equal(EventoWebhook.PayloadRimosso, evento.Payload);
         Assert.Equal(5, (await CouponDb("VERDI5")).Sconto);
 
-        // Ordini: restano, con i dati, per il motore delle commissioni. Senza id di consegna, uno ricavato dal contenuto.
+        // Ordini: li elabora il motore (qui il coupon non ha proprietario: nessuna vendita). Senza id di consegna, uno ricavato dal contenuto.
         var ordine = """{"id":1001,"status":"processing","coupon_lines":[{"code":"verdi5"}]}""";
         await client.SendAsync(WebhookWoo(ordine, "order.created", null));
         await client.SendAsync(WebhookWoo(ordine, "order.created", null));
         await ElaboraTutti();
-        var inAttesa = Assert.Single(await Eventi(), e => e.Tipo == "order.created");
-        Assert.Equal(StatoEvento.InAttesaMotore, inAttesa.Stato);
-        Assert.StartsWith("sha256:", inAttesa.IdEsterno);
-        Assert.Contains("coupon_lines", inAttesa.Payload);
+        var elaborato = Assert.Single(await Eventi(), e => e.Tipo == "order.created");
+        Assert.Equal(StatoEvento.Elaborato, elaborato.Stato);
+        Assert.StartsWith("sha256:", elaborato.IdEsterno);
+        Assert.Equal(EventoWebhook.PayloadRimosso, elaborato.Payload);
+        Assert.False(await _app.ConDb(db => db.Vendite.AnyAsync()));
 
         await client.SendAsync(WebhookWoo("""{"id":5}""", "product.updated", "d-3"));
         await ElaboraTutti();
@@ -302,7 +303,7 @@ public sealed class IntegrazioniWebTests : IDisposable
     }
 
     [Fact]
-    public async Task Il_webhook_di_Stripe_verifica_la_firma_e_tiene_i_pagamenti_per_il_motore()
+    public async Task Il_webhook_di_Stripe_verifica_la_firma_e_passa_i_pagamenti_al_motore()
     {
         var client = _app.CreateClient();
         var corpo = """{"id":"evt_1","object":"event","api_version":"2025-01-27","created":1764000000,"type":"invoice.paid","data":{"object":{"id":"in_1","object":"invoice"}}}""";
@@ -312,7 +313,7 @@ public sealed class IntegrazioniWebTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, r.StatusCode);
         await ElaboraTutti();
         var evento = Assert.Single(await Eventi());
-        Assert.Equal(("evt_1", StatoEvento.InAttesaMotore), (evento.IdEsterno, evento.Stato));
+        Assert.Equal(("evt_1", StatoEvento.Elaborato), (evento.IdEsterno, evento.Stato)); // una fattura che non è un rinnovo: nessuna vendita
     }
 
     [Fact]

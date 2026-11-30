@@ -1,0 +1,15 @@
+@model CP.Domain.Vendite.Commissione
+@using CP.Domain.Vendite
+@* Stato di una commissione, con sospensione (A2) ed eliminazione. *@
+@{
+    var classe = Model.Stato switch
+    {
+        StatoCommissione.InAttesa => "bg-warning text-dark",
+        StatoCommissione.DaPagare => "bg-primary",
+        StatoCommissione.Pagata => "bg-success",
+        _ => "bg-secondary",
+    };
+}
+<span class="badge @classe">@Model.Stato.Nome()</span>
+@if (Model.Sospesa) { <span class="badge bg-dark ms-1" title="L'ordine non è pagabile: la commissione è esclusa da approvazioni e pagamenti">Sospesa</span> }
+@if (Model.EliminataIl is not null) { <span class="badge bg-light text-dark border ms-1">Eliminata</span> }

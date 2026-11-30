@@ -11,11 +11,11 @@ namespace CP.Web.Infrastruttura;
 public sealed record PdfCaricato(string Nome, byte[] Contenuto);
 
 /// <summary>
-/// Contratti dei collaboratori: regole di attivazione, PDF firmato nell'archivio, rinnovo tacito. Il ricalcolo delle
-/// commissioni quando cambia un contratto arriva con il motore (fase 4 del piano).
+/// Contratti dei collaboratori: regole di attivazione, PDF firmato nell'archivio, rinnovo tacito. Ogni modifica (anche un
+/// rinnovo tacito o l'eliminazione) ricalcola le commissioni in attesa del collaboratore e quelle di rete che riceve.
 /// </summary>
 public sealed class ServizioContratti(AppDbContext db, IArchivioDocumenti archivio, RegistroAttivita registro, TimeProvider orologio,
-    ILogger<ServizioContratti> logger)
+    ServizioVendite vendite, ILogger<ServizioContratti> logger)
 {
     public const long DimensioneMassimaPdf = 20 * 1024 * 1024;
     private DateTime Adesso => orologio.GetUtcNow().UtcDateTime;
@@ -37,7 +37,8 @@ public sealed class ServizioContratti(AppDbContext db, IArchivioDocumenti archiv
             if (chiave is not null) await archivio.EliminaAsync(chiave);
             throw;
         }
-        await RinnovaAsync(contratto);
+        await RinnovaScadutiAsync(contratto.Id, ricalcola: false);
+        await vendite.RicalcolaCollaboratoriAsync([contratto.CollaboratoreId]);
         return contratto;
     }
 
@@ -62,23 +63,28 @@ public sealed class ServizioContratti(AppDbContext db, IArchivioDocumenti archiv
             throw;
         }
         if (vecchioFile is not null && vecchioFile != contratto.FileFirmato) await EliminaFileAsync(vecchioFile);
-        await RinnovaAsync(contratto);
+        await RinnovaScadutiAsync(contratto.Id, ricalcola: false);
+        await vendite.RicalcolaCollaboratoriAsync([contratto.CollaboratoreId]);
     }
 
-    /// <summary>Eliminazione definitiva, come nel vecchio portale (decisione B1): lo storico resta nel registro attività.</summary>
+    /// <summary>
+    /// Eliminazione definitiva, come nel vecchio portale (decisione B1): lo storico resta nel registro attività e le
+    /// commissioni in attesa del suo periodo si annullano con il ricalcolo.
+    /// </summary>
     public async Task EliminaAsync(Contratto contratto)
     {
         registro.Aggiungi("contratto.eliminato", "contratto", contratto.Id.ToString(), Fotografia(contratto));
         db.Contratti.Remove(contratto);
         await db.SaveChangesAsync();
         if (contratto.FileFirmato is { } f) await EliminaFileAsync(f);
+        await vendite.RicalcolaCollaboratoriAsync([contratto.CollaboratoreId]);
     }
 
     /// <summary>
     /// Rinnovo tacito dei contratti scaduti (tutti, o solo quello indicato). Lo lancia il servizio in background ogni ora
     /// e il salvataggio di un contratto. Restituisce quanti contratti sono stati rinnovati.
     /// </summary>
-    public async Task<int> RinnovaScadutiAsync(Guid? soloContratto = null)
+    public async Task<int> RinnovaScadutiAsync(Guid? soloContratto = null, bool ricalcola = true)
     {
         var adesso = Adesso;
         var candidati = await db.Contratti
@@ -87,6 +93,7 @@ public sealed class ServizioContratti(AppDbContext db, IArchivioDocumenti archiv
                         && (soloContratto == null || c.Id == soloContratto))
             .ToListAsync();
         var rinnovati = 0;
+        var collaboratori = new List<Guid>();
         foreach (var c in candidati)
         {
             var prima = new { stato = c.Stato.ToString(), scadenza = c.ScadenzaIl };
@@ -96,12 +103,13 @@ public sealed class ServizioContratti(AppDbContext db, IArchivioDocumenti archiv
             registro.Aggiungi("contratto.rinnovato_automaticamente", "contratto", c.Id.ToString(), prima,
                 new { stato = c.Stato.ToString(), scadenza = c.ScadenzaIl, rinnovi = n }, autore: (null, null));
             rinnovati++;
+            collaboratori.Add(c.CollaboratoreId);
         }
         if (rinnovati > 0) await db.SaveChangesAsync();
+        // Il periodo rinnovato copre altre vendite: le commissioni si ricalcolano.
+        if (ricalcola && rinnovati > 0) await vendite.RicalcolaCollaboratoriAsync(collaboratori);
         return rinnovati;
     }
-
-    private Task RinnovaAsync(Contratto contratto) => RinnovaScadutiAsync(contratto.Id);
 
     /// <summary>Regole che dipendono da altri dati: numero unico, collaboratore attivo, regola attiva, nessuna sovrapposizione.</summary>
     private async Task ControllaAsync(Contratto c)

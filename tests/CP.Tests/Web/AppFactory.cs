@@ -44,6 +44,12 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     /// <summary>Analisi dei contratti finta: restituisce <see cref="AnalisiFinta.Risultato"/>.</summary>
     public AnalisiFinta Analisi { get; } = new();
 
+    /// <summary>Collaboratore dei pagamenti mensili (letto la prima volta che serve).</summary>
+    public Guid? BeneficiarioMensile { get; set; }
+
+    /// <summary>Motore sospeso (passaggio): ordini e pagamenti dei webhook restano in attesa. Letto la prima volta che serve.</summary>
+    public bool MotoreSospeso { get; set; }
+
     public const string SegretoWoo = "segreto-webhook-woo";
     public const string SegretoStripe = "whsec_segreto_di_test";
 
@@ -78,6 +84,8 @@ public sealed class AppFactory : WebApplicationFactory<Program>
             services.AddSingleton<CP.Infrastructure.Pagamenti.IClienteStripe>(Stripe);
             services.RemoveAll<CP.Infrastructure.Analisi.IAnalisiContratti>();
             services.AddSingleton<CP.Infrastructure.Analisi.IAnalisiContratti>(Analisi);
+            services.PostConfigure<CP.Web.Infrastruttura.OpzioniPagamentiMensili>(o => o.CollaboratoreId ??= BeneficiarioMensile);
+            services.PostConfigure<CP.Web.Infrastruttura.OpzioniMotore>(o => o.Sospeso = MotoreSospeso);
         });
     }
 
@@ -273,16 +281,27 @@ public sealed class WooFinto : CP.Infrastructure.WooCommerce.IClienteWooCommerce
     /// <summary>Con un valore, ogni scrittura fallisce con questo messaggio.</summary>
     public string? Errore { get; set; }
     public List<System.Text.Json.JsonElement> Coupon { get; } = [];
+    public List<System.Text.Json.JsonElement> Ordini { get; } = [];
+    /// <summary>Percorsi letti con <see cref="TuttiAsync"/> (per controllare i filtri della sincronizzazione).</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Elenchi { get; } = new();
     public Dictionary<string, System.Text.Json.JsonElement> Risorse { get; } = [];
     public System.Collections.Concurrent.ConcurrentQueue<(string Metodo, string Percorso, string Corpo)> Scritture { get; } = new();
     public System.Collections.Concurrent.ConcurrentQueue<string> Eliminati { get; } = new();
+    /// <summary>Risposte preparate per le scritture, per percorso (es. <c>consulens-campaigns/batches</c>).</summary>
+    public Dictionary<string, System.Text.Json.JsonElement> Risposte { get; } = [];
+    /// <summary>Errori preparati per le scritture, per percorso: stato HTTP e corpo.</summary>
+    public Dictionary<string, (System.Net.HttpStatusCode Stato, string Corpo)> ErroriScrittura { get; } = [];
 
     public Task<System.Text.Json.JsonElement> LeggiAsync(string percorso, CancellationToken ct = default) =>
         Risorse.TryGetValue(percorso, out var r) ? Task.FromResult(r)
             : throw new CP.Infrastructure.WooCommerce.ErroreWooCommerce($"WooCommerce 404: {percorso}", System.Net.HttpStatusCode.NotFound);
 
-    public Task<List<System.Text.Json.JsonElement>> TuttiAsync(string percorso, CancellationToken ct = default) =>
-        Task.FromResult(percorso.StartsWith("coupons", StringComparison.Ordinal) ? Coupon.ToList() : []);
+    public Task<List<System.Text.Json.JsonElement>> TuttiAsync(string percorso, CancellationToken ct = default)
+    {
+        Elenchi.Enqueue(percorso);
+        return Task.FromResult(percorso.StartsWith("coupons", StringComparison.Ordinal) ? Coupon.ToList()
+            : percorso.StartsWith("orders", StringComparison.Ordinal) ? Ordini.ToList() : []);
+    }
 
     public Task<int> ContaAsync(string percorso, CancellationToken ct = default) => Task.FromResult(Coupon.Count);
 
@@ -291,8 +310,15 @@ public sealed class WooFinto : CP.Infrastructure.WooCommerce.IClienteWooCommerce
         if (Errore is not null) throw new CP.Infrastructure.WooCommerce.ErroreWooCommerce(Errore);
         var json = System.Text.Json.JsonSerializer.Serialize(corpo, System.Text.Json.JsonSerializerOptions.Web);
         Scritture.Enqueue((metodo.Method, percorso, json));
-        var id = percorso.StartsWith("coupons/", StringComparison.Ordinal) ? percorso["coupons/".Length..] : (++_prossimoId).ToString();
-        return Task.FromResult(System.Text.Json.JsonDocument.Parse($"{{\"id\":{id},\"usage_count\":0}}").RootElement.Clone());
+        if (ErroriScrittura.TryGetValue(percorso, out var errore))
+            throw new CP.Infrastructure.WooCommerce.ErroreWooCommerce($"WooCommerce {(int)errore.Stato}: {errore.Corpo}", errore.Stato) { Dettaglio = errore.Corpo };
+        if (Risposte.TryGetValue(percorso, out var preparata)) return Task.FromResult(preparata);
+        // La risposta è il corpo inviato con l'id della risorsa (come WooCommerce, che restituisce la risorsa salvata).
+        var parti = percorso.Split('/');
+        var risposta = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        risposta["id"] = parti.Length > 1 && long.TryParse(parti[1], out var n) ? n : ++_prossimoId;
+        risposta["usage_count"] = 0;
+        return Task.FromResult(System.Text.Json.JsonSerializer.SerializeToElement(risposta));
     }
 
     public Task EliminaAsync(string percorso, CancellationToken ct = default)
@@ -340,6 +366,20 @@ public sealed class StripeFinto : CP.Infrastructure.Pagamenti.IClienteStripe
     }
 
     public Task<string> RiepilogoAsync(CancellationToken ct = default) => Task.FromResult("codici promozionali attivi presenti; valute del saldo: EUR");
+
+    /// <summary>Oggetti di Stripe nel JSON delle API, per id (sessioni, abbonamenti, fatture).</summary>
+    public Dictionary<string, System.Text.Json.JsonElement> Oggetti { get; } = [];
+
+    private Task<System.Text.Json.JsonElement> Oggetto(string id) =>
+        Oggetti.TryGetValue(id, out var o) ? Task.FromResult(o) : throw new CP.Infrastructure.Pagamenti.ErroreStripe($"Stripe: {id} non trovato");
+
+    public Task<System.Text.Json.JsonElement> SessioneAsync(string id, CancellationToken ct = default) => Oggetto(id);
+    public Task<System.Text.Json.JsonElement> AbbonamentoAsync(string id, CancellationToken ct = default) => Oggetto(id);
+    public Task<System.Text.Json.JsonElement> FatturaAsync(string id, CancellationToken ct = default) => Oggetto(id);
+    public Task<List<System.Text.Json.JsonElement>> SessioniAsync(DateTime? dal, CancellationToken ct = default) =>
+        Task.FromResult(Oggetti.Where(o => o.Key.StartsWith("cs_", StringComparison.Ordinal)).Select(o => o.Value).ToList());
+    public Task<List<System.Text.Json.JsonElement>> FattureRinnovoAsync(DateTime? dal, CancellationToken ct = default) =>
+        Task.FromResult(Oggetti.Where(o => o.Key.StartsWith("in_", StringComparison.Ordinal)).Select(o => o.Value).ToList());
 }
 
 /// <summary>Analisi dei contratti finta: restituisce <see cref="Risultato"/> e ricorda il file ricevuto.</summary>

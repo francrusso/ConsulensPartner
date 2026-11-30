@@ -10,6 +10,8 @@ namespace CP.Infrastructure.WooCommerce;
 public sealed class ErroreWooCommerce(string messaggio, HttpStatusCode? stato = null, Exception? causa = null) : Exception(messaggio, causa)
 {
     public HttpStatusCode? Stato { get; } = stato;
+    /// <summary>Corpo della risposta d'errore (es. il JSON <c>{code, message}</c> di WordPress).</summary>
+    public string? Dettaglio { get; init; }
 }
 
 /// <summary>API REST di WooCommerce (<c>/wp-json/wc/v3/…</c>) con le credenziali della sezione "WooCommerce".</summary>
@@ -140,7 +142,7 @@ internal sealed class ClienteWooCommerce(HttpClient http, IOptions<OpzioniWooCom
                 var dettaglio = await risposta.Content.ReadAsStringAsync(ct);
                 var stato = risposta.StatusCode;
                 risposta.Dispose();
-                throw new ErroreWooCommerce($"WooCommerce {(int)stato}: {(dettaglio.Length > 500 ? dettaglio[..500] : dettaglio)}", stato);
+                throw new ErroreWooCommerce($"WooCommerce {(int)stato}: {(dettaglio.Length > 500 ? dettaglio[..500] : dettaglio)}", stato) { Dettaglio = dettaglio };
             }
         }, ct);
 

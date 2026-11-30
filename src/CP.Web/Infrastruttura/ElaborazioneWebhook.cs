@@ -5,6 +5,7 @@ using CP.Domain.Coupons;
 using CP.Domain.Integrazioni;
 using CP.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CP.Web.Infrastruttura;
 
@@ -19,15 +20,16 @@ public sealed class CodaWebhook
 }
 
 /// <summary>
-/// Elabora gli eventi salvati dai webhook, uno alla volta. I coupon di WooCommerce aggiornano subito il portale; ordini,
-/// abbonamenti e pagamenti restano in attesa del motore delle vendite e delle commissioni (fase 4); gli altri tipi non servono.
-/// Un errore resta sull'evento, che si può riprovare dalla pagina Integrazioni.
+/// Elabora gli eventi salvati dai webhook, uno alla volta. I coupon di WooCommerce aggiornano il portale; ordini WooCommerce
+/// e pagamenti Stripe passano al motore delle vendite e delle commissioni, oppure, con il motore sospeso (passaggio dal
+/// vecchio portale), restano in attesa con i loro dati; gli altri tipi non servono. Un errore resta sull'evento, che si
+/// può riprovare dalla pagina Integrazioni.
 /// </summary>
 public sealed class ElaborazioneWebhook(CodaWebhook coda, IServiceScopeFactory scope, ILogger<ElaborazioneWebhook> logger) : BackgroundService
 {
-    /// <summary>Eventi Stripe che il motore delle commissioni userà (come <c>processStripeEvent</c> del vecchio portale).</summary>
+    /// <summary>Eventi che elabora il motore delle commissioni (come il webhook WooCommerce e <c>processStripeEvent</c> del vecchio portale).</summary>
     internal static bool PerIlMotore(Piattaforma p, string tipo) => p == Piattaforma.WooCommerce
-        ? tipo.StartsWith("order.", StringComparison.Ordinal) || tipo.StartsWith("subscription.", StringComparison.Ordinal)
+        ? tipo.StartsWith("order.", StringComparison.Ordinal)
         : tipo.StartsWith("checkout.session.", StringComparison.Ordinal) || tipo is "invoice.paid" or "charge.refunded";
 
     protected override async Task ExecuteAsync(CancellationToken stop)
@@ -54,7 +56,21 @@ public sealed class ElaborazioneWebhook(CodaWebhook coda, IServiceScopeFactory s
             var adesso = s.ServiceProvider.GetRequiredService<TimeProvider>().GetUtcNow().UtcDateTime;
             if (await db.EventiWebhook.FirstOrDefaultAsync(e => e.Id == id, ct) is not { Stato: StatoEvento.Ricevuto } evento) return;
 
-            if (PerIlMotore(evento.Piattaforma, evento.Tipo)) evento.InAttesaDelMotore();
+            if (PerIlMotore(evento.Piattaforma, evento.Tipo))
+            {
+                if (s.ServiceProvider.GetRequiredService<IOptions<OpzioniMotore>>().Value.Sospeso) evento.InAttesaDelMotore();
+                else
+                {
+                    var vendite = s.ServiceProvider.GetRequiredService<ServizioVendite>();
+                    if (evento.Piattaforma == Piattaforma.WooCommerce)
+                    {
+                        using var ordine = JsonDocument.Parse(evento.Payload);
+                        await vendite.OrdineWooAsync(ordine.RootElement, ct);
+                    }
+                    else await vendite.EventoStripeAsync(evento.Payload, ct);
+                    evento.Elaborato(adesso);
+                }
+            }
             else if (evento.Piattaforma == Piattaforma.WooCommerce && evento.Tipo.StartsWith("coupon.", StringComparison.Ordinal))
             {
                 var sincronizzazione = s.ServiceProvider.GetRequiredService<SincronizzazioneIntegrazioni>();
@@ -70,7 +86,8 @@ public sealed class ElaborazioneWebhook(CodaWebhook coda, IServiceScopeFactory s
             else evento.Ignorato(adesso);
             await db.SaveChangesAsync(ct);
         }
-        catch (Exception ex) when (ex is DomainException or JsonException or DbUpdateException or InvalidOperationException && !ct.IsCancellationRequested)
+        catch (Exception ex) when (ex is DomainException or JsonException or DbUpdateException or InvalidOperationException or KeyNotFoundException
+                                       or CP.Infrastructure.Pagamenti.ErroreStripe or CP.Infrastructure.WooCommerce.ErroreWooCommerce && !ct.IsCancellationRequested)
         {
             logger.LogWarning(ex, "Evento webhook {Id} non elaborato", id);
             // Contesto nuovo: quello dell'elaborazione può avere modifiche a metà.

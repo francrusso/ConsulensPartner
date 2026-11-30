@@ -6,10 +6,10 @@ using Microsoft.EntityFrameworkCore;
 namespace CP.Web.Infrastruttura;
 
 /// <summary>
-/// Regole economiche: nome unico, una sola predefinita, disattivazione senza perdere lo storico. Il ricalcolo delle
-/// commissioni dei contratti che usano la regola arriva con il motore (fase 4 del piano).
+/// Regole economiche: nome unico, una sola predefinita, disattivazione senza perdere lo storico. Modificarla o disattivarla
+/// ricalcola le commissioni in attesa dei collaboratori i cui contratti la usano (disattivata: si annullano, decisione B1).
 /// </summary>
-public sealed class ServizioRegole(AppDbContext db, RegistroAttivita registro, TimeProvider orologio)
+public sealed class ServizioRegole(AppDbContext db, RegistroAttivita registro, TimeProvider orologio, ServizioVendite vendite)
 {
     private DateTime Adesso => orologio.GetUtcNow().UtcDateTime;
 
@@ -38,6 +38,7 @@ public sealed class ServizioRegole(AppDbContext db, RegistroAttivita registro, T
             registro.Aggiungi("regola.modificata", "regola_economica", regola.Id.ToString(), prima, Fotografia(regola));
             await db.SaveChangesAsync();
         });
+        await RicalcolaAsync(regola);
     }
 
     public async Task DisattivaAsync(RegolaEconomica regola)
@@ -46,7 +47,12 @@ public sealed class ServizioRegole(AppDbContext db, RegistroAttivita registro, T
         regola.Disattiva(Adesso);
         registro.Aggiungi("regola.disattivata", "regola_economica", regola.Id.ToString(), prima, Fotografia(regola));
         await db.SaveChangesAsync();
+        await RicalcolaAsync(regola);
     }
+
+    private async Task RicalcolaAsync(RegolaEconomica regola) =>
+        await vendite.RicalcolaCollaboratoriAsync(await db.Contratti.AsNoTracking().Where(c => c.RegolaEconomicaId == regola.Id)
+            .Select(c => c.CollaboratoreId).Distinct().ToListAsync());
 
     /// <summary>Quanti contratti usano ogni regola.</summary>
     public Task<Dictionary<Guid, int>> ContrattiPerRegolaAsync() =>

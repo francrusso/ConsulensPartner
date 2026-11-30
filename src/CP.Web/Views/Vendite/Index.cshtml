@@ -1,0 +1,89 @@
+@model VenditeViewModel
+@using CP.Domain.Coupons
+@using CP.Domain.Vendite
+@{
+    ViewData["Title"] = "Vendite";
+    string? Pagina(int n) => Url.Action("Index", new { q = Model.Ricerca, piattaforma = Model.Piattaforma, collaboratoreId = Model.CollaboratoreId, soloRinnovi = Model.SoloRinnovi, pagina = n });
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Vendite</h1>
+    <span class="small text-body-secondary">@Model.Totale @(Model.Totale == 1 ? "vendita" : "vendite")</span>
+</div>
+
+<section class="customer-directory">
+    <form asp-action="Index" method="get" class="invoice-filter-bar customer-filter-form">
+        <div class="invoice-filter-toolbar">
+            <div class="invoice-filter-client">
+                <div class="input-group">
+                    <span class="input-group-text bg-transparent"><i class="ri-search-line" aria-hidden="true"></i></span>
+                    <input type="text" name="q" class="form-control" placeholder="Cerca per ordine, cliente o coupon" aria-label="Cerca vendite" value="@Model.Ricerca" />
+                </div>
+            </div>
+            <div>
+                <label for="collaboratoreId" class="visually-hidden">Collaboratore</label>
+                <select id="collaboratoreId" name="collaboratoreId" class="form-select" aria-label="Filtra per collaboratore">
+                    <option value="">Tutti i collaboratori</option>
+                    @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@(Model.CollaboratoreId == id)">@nome</option> }
+                </select>
+            </div>
+            <div>
+                <label for="piattaforma" class="visually-hidden">Piattaforma</label>
+                <select id="piattaforma" name="piattaforma" class="form-select" aria-label="Filtra per piattaforma">
+                    <option value="">Tutte le piattaforme</option>
+                    @foreach (var p in Enum.GetValues<Piattaforma>()) { <option value="@p" selected="@(Model.Piattaforma == p)">@p.Nome()</option> }
+                </select>
+            </div>
+            <div class="form-check align-self-center">
+                <input class="form-check-input" type="checkbox" id="soloRinnovi" name="soloRinnovi" value="true" checked="@Model.SoloRinnovi" />
+                <label class="form-check-label" for="soloRinnovi">Solo rinnovi</label>
+            </div>
+            <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
+        </div>
+    </form>
+    <partial name="_ChipRicerca" />
+
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Data</th>
+                    <th scope="col">Ordine</th>
+                    <th scope="col">Cliente</th>
+                    <th scope="col">Collaboratore</th>
+                    <th scope="col">Coupon</th>
+                    <th scope="col" class="text-end">Totale</th>
+                    <th scope="col" class="text-end">Commissioni</th>
+                    <th scope="col">Stato</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Righe.Count == 0)
+                {
+                    <tr><td colspan="8" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-shopping-bag-3-line"></i></span><div>Nessuna vendita</div></td></tr>
+                }
+                @foreach (var r in Model.Righe)
+                {
+                    var v = r.Vendita;
+                    <tr>
+                        <td data-label="Data" class="text-nowrap">@v.DataCompetenza.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                        <td data-label="Ordine">
+                            <a asp-action="Dettaglio" asp-route-id="@v.Id">@v.Piattaforma.Nome() @(v.Piattaforma == Piattaforma.WooCommerce ? "#" : "")@v.IdEsterno</a>
+                            @if (v.Ricorrente) { <span class="badge bg-light text-dark border ms-1">Rinnovo</span> }
+                            @if (v.AttribuzioneManuale is not null) { <span class="badge bg-info text-dark ms-1">Manuale</span> }
+                        </td>
+                        <td data-label="Cliente">@(v.NomeCliente ?? "—")<div class="small text-body-secondary">@v.EmailCliente</div></td>
+                        <td data-label="Collaboratore">@(r.Collaboratore ?? "—")</td>
+                        <td data-label="Coupon">@(r.Coupon ?? "—")</td>
+                        <td data-label="Totale" class="text-end text-nowrap">@v.Totale.ToString("N2") @v.Valuta</td>
+                        <td data-label="Commissioni" class="text-end text-nowrap">@r.Commissioni.ToString("N2")</td>
+                        <td data-label="Stato">
+                            <span class="badge @(v.Pagabile ? "bg-success" : v.Chiusa ? "bg-secondary" : "bg-warning text-dark")">@Vendita.NomeStato(v.Piattaforma, v.Stato)</span>
+                            @if (v.QuotaRimborsata > 0) { <span class="badge bg-danger ms-1">@(v.QuotaRimborsata >= 1 ? "Rimborsata" : "Rimborsata in parte")</span> }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+    <partial name="_Paginazione" model="(Model.Pagina, Model.Pagine, (Func<int, string?>)Pagina)" />
+</section>

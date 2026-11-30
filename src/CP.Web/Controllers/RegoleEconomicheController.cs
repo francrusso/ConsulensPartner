@@ -84,6 +84,8 @@ public sealed class RegolaViewModel
     /// <summary>Perché il catalogo non c'è (WooCommerce non configurato o non raggiungibile), se manca.</summary>
     public string? AvvisoCatalogo { get; init; }
     public int Contratti { get; init; }
+    /// <summary>Commissioni in attesa che la disattivazione annullerebbe (B1).</summary>
+    public Impatto? InAttesa { get; init; }
     /// <summary>Dove tornare dopo il salvataggio (es. il contratto da cui si è partiti).</summary>
     public string? Ritorno { get; init; }
     /// <summary>La regola è una proposta dell'analisi di un PDF: righe lette, evidenze e avvisi.</summary>
@@ -100,7 +102,7 @@ public static class AnalisiContratti
 
 /// <summary>Regole economiche dei contratti: fisse, a percentuale o per prodotto, con gli importi per prima vendita, rinnovi e rete.</summary>
 [Authorize(Policy = Policy.Contratti)]
-public sealed class RegoleEconomicheController(AppDbContext db, ServizioRegole servizio, ICatalogoProdotti catalogo, IAnalisiContratti analisi,
+public sealed class RegoleEconomicheController(AppDbContext db, ServizioRegole servizio, ServizioCommissioni commissioni, ICatalogoProdotti catalogo, IAnalisiContratti analisi,
     IArchivioDocumenti archivio, RegistroAttivita registro) : AppController
 {
     public async Task<IActionResult> Index(bool tutte = false)
@@ -234,6 +236,7 @@ public sealed class RegoleEconomicheController(AppDbContext db, ServizioRegole s
             Id = id, Form = form, Catalogo = voci, AvvisoCatalogo = avviso, Ritorno = Url.IsLocalUrl(ritorno) ? ritorno : null,
             AnalisiDisponibile = analisi.Configurata,
             Contratti = id is { } r ? await db.Contratti.CountAsync(c => c.RegolaEconomicaId == r) : 0,
+            InAttesa = id is { } ri ? await commissioni.InAttesaPerRegolaAsync(ri) : null,
         };
     }
 

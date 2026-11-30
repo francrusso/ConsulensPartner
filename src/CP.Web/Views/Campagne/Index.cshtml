@@ -1,0 +1,49 @@
+@model CampagneViewModel
+@using CP.Domain.Campagne
+@{
+    ViewData["Title"] = "Campagne Revolut";
+}
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Campagne Revolut</h1>
+    <div class="d-flex flex-wrap gap-2">
+        <a asp-action="Crediti" class="btn btn-outline-primary btn-sm"><i class="ri-wallet-3-line" aria-hidden="true"></i> Crediti clienti</a>
+        <a asp-action="Nuova" class="btn btn-primary btn-sm"><i class="ri-add-line" aria-hidden="true"></i> Nuova campagna</a>
+    </div>
+</div>
+
+<section class="customer-directory">
+    <div class="d-flex justify-content-end mb-2">
+        <a asp-action="Index" asp-route-eliminate="@(!Model.Eliminate)" class="small">@(Model.Eliminate ? "Nascondi le eliminate" : "Mostra anche le eliminate")</a>
+    </div>
+    <div class="card radius-15 table-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th scope="col">Campagna</th>
+                    <th scope="col">Partner</th>
+                    <th scope="col" class="text-end">Lotti</th>
+                    <th scope="col" class="text-end">Codici</th>
+                    <th scope="col" class="text-end">Usati</th>
+                    <th scope="col">Stato</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Righe.Count == 0)
+                {
+                    <tr><td colspan="6" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-ticket-2-line"></i></span><div>Nessuna campagna: crea la prima campagna Revolut</div></td></tr>
+                }
+                @foreach (var r in Model.Righe)
+                {
+                    <tr>
+                        <td data-label="Campagna"><a asp-action="Dettaglio" asp-route-id="@r.Campagna.Id" class="fw-semibold">@r.Campagna.Nome</a></td>
+                        <td data-label="Partner">@r.Partner</td>
+                        <td data-label="Lotti" class="text-end">@r.Lotti</td>
+                        <td data-label="Codici" class="text-end">@r.Codici.ToString("N0")</td>
+                        <td data-label="Usati" class="text-end">@r.Usati.ToString("N0")</td>
+                        <td data-label="Stato"><span class="badge @(r.Campagna.Utilizzabile ? "bg-success" : "bg-secondary")">@r.Campagna.StatoElemento()</span></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</section>

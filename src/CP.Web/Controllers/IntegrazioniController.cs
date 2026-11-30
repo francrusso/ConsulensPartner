@@ -23,6 +23,8 @@ public sealed class IntegrazioniViewModel
     public IReadOnlyList<EventoWebhook> Eventi { get; init; } = [];
     public IReadOnlyDictionary<StatoEvento, int> ConteggiEventi { get; init; } = new Dictionary<StatoEvento, int>();
     public AmbitoSincronizzazione? InCorso { get; init; }
+    public bool MotoreSospeso { get; init; }
+    public IReadOnlyList<CP.Domain.Integrazioni.VenditaDaRiprovare> DaRiprovare { get; init; } = [];
     public bool Verificato { get; init; }
     public string IndirizzoWooCommerce { get; init; } = "";
     public string IndirizzoStripe { get; init; } = "";
@@ -35,7 +37,7 @@ public sealed class IntegrazioniViewModel
 [Authorize(Policy = Policy.SoloStaff)]
 public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce woo, IClienteStripe stripe, IOptions<OpzioniWooCommerce> opzioniWoo,
     IOptions<OpzioniStripe> opzioniStripe, IOptions<OpzioniActiveCampaign> opzioniAc, SincronizzazioneIntegrazioni sincronizzazione,
-    BloccoSincronizzazione blocco, CodaWebhook coda, UtenteCorrente utente) : AppController
+    BloccoSincronizzazione blocco, CodaWebhook coda, UtenteCorrente utente, IOptions<OpzioniMotore> motore) : AppController
 {
     [Authorize(Policy = Policy.Integrazioni)]
     public async Task<IActionResult> Index(bool verifica = false)
@@ -70,7 +72,8 @@ public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce 
                 new("Stripe", stripe.Configurato, !string.IsNullOrWhiteSpace(opzioniStripe.Value.SegretoWebhook), verificaStripe, erroreStripe),
             ],
             ActiveCampaign = opzioniAc.Value.Configurato,
-            Eventi = eventi, ConteggiEventi = conteggi, InCorso = blocco.InCorso, Verificato = verifica,
+            Eventi = eventi, ConteggiEventi = conteggi, InCorso = blocco.InCorso, Verificato = verifica, MotoreSospeso = motore.Value.Sospeso,
+            DaRiprovare = await db.VenditeDaRiprovare.AsNoTracking().OrderByDescending(v => v.UltimoTentativoIl).Take(50).ToListAsync(),
             IndirizzoWooCommerce = $"{basso}/api/webhooks/woocommerce", IndirizzoStripe = $"{basso}/api/webhooks/stripe",
         });
     }
@@ -80,16 +83,21 @@ public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce 
     {
         var permesso = ambito switch
         {
-            AmbitoSincronizzazione.Coupon => PermessoStaff.Coupon,
-            AmbitoSincronizzazione.Collaboratori => PermessoStaff.Collaboratori,
-            _ => PermessoStaff.Integrazioni,
+            AmbitoSincronizzazione.Coupon => utente.Ha(PermessoStaff.Coupon),
+            AmbitoSincronizzazione.Collaboratori => utente.Ha(PermessoStaff.Collaboratori),
+            AmbitoSincronizzazione.Vendite => utente.Ha(PermessoStaff.Vendite) || utente.Ha(PermessoStaff.Commissioni),
+            _ => utente.Ha(PermessoStaff.Integrazioni),
         };
-        if (!utente.Ha(permesso)) return Forbid();
+        if (!permesso) return Forbid();
         var r = await sincronizzazione.EseguiAsync(ambito, HttpContext.RequestAborted);
         if (r is null) Errore($"Sincronizzazione già in corso ({blocco.InCorso}): attendi che finisca.");
         else Riepilogo(this, r);
-        return utente.Ha(PermessoStaff.Integrazioni) ? RedirectToAction(nameof(Index))
-            : ambito == AmbitoSincronizzazione.Coupon ? RedirectToAction("Index", "Coupon") : RedirectToAction("Index", "Collaboratori");
+        return utente.Ha(PermessoStaff.Integrazioni) ? RedirectToAction(nameof(Index)) : ambito switch
+        {
+            AmbitoSincronizzazione.Coupon => RedirectToAction("Index", "Coupon"),
+            AmbitoSincronizzazione.Vendite => utente.Ha(PermessoStaff.Vendite) ? RedirectToAction("Index", "Vendite") : RedirectToAction("Index", "Commissioni"),
+            _ => RedirectToAction("Index", "Collaboratori"),
+        };
     }
 
     [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = Policy.Integrazioni)]
@@ -102,6 +110,19 @@ public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce 
             coda.Accoda(evento.Id);
             Conferma("Evento rimesso in coda.");
         }
+        return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>Gli eventi rimasti in attesa mentre il motore era sospeso tornano in coda (passaggio dal vecchio portale).</summary>
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = Policy.Integrazioni)]
+    public async Task<IActionResult> ElaboraInAttesa()
+    {
+        if (motore.Value.Sospeso) { Errore("Il motore è sospeso (Motore:Sospeso): riattivalo nella configurazione e riavvia l'app."); return RedirectToAction(nameof(Index)); }
+        var eventi = await db.EventiWebhook.Where(e => e.Stato == StatoEvento.InAttesaMotore).OrderBy(e => e.RicevutoIl).ToListAsync();
+        foreach (var e in eventi) e.DaElaborare();
+        await db.SaveChangesAsync();
+        foreach (var e in eventi) coda.Accoda(e.Id);
+        Conferma($"{eventi.Count} eventi rimessi in coda.");
         return RedirectToAction(nameof(Index));
     }
 
@@ -121,6 +142,14 @@ public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce 
         {
             parti.Add($"collaboratori {co.Creati} creati e {co.Collegati} collegati, {co.CouponAssegnati} coupon assegnati");
             errori.AddRange(co.Errori);
+        }
+        if (r.Vendite is { } venduto)
+        {
+            var (vw, vs) = venduto;
+            parti.Add($"vendite WooCommerce {vw.Registrate} registrate e {vw.Saltate} senza coupon partner");
+            parti.Add($"vendite Stripe {vs.Registrate} registrate e {vs.Saltate} saltate");
+            errori.AddRange(vw.Errori.Select(e => $"WooCommerce: {e}"));
+            errori.AddRange(vs.Errori.Select(e => $"Stripe: {e}"));
         }
         var testo = "Sincronizzazione completata: " + string.Join("; ", parti) + ".";
         if (errori.Count == 0) c.TempData["Messaggio"] = testo;

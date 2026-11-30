@@ -54,6 +54,10 @@ come un invito: la password si sceglie da "Password dimenticata?" (con le email 
 | `WooCommerce:SegretoWebhook` | Segreto dei webhook di WooCommerce (Impostazioni → Avanzate → Webhook), da usare per tutti i webhook verso `/api/webhooks/woocommerce`. Senza, i webhook rispondono 503. |
 | `Stripe:ChiaveSegreta`, `SegretoWebhook` | Chiave segreta di Stripe (`sk_test_…` in locale) per i codici promozionali e la sincronizzazione; segreto dell'endpoint `/api/webhooks/stripe` (`whsec_…`). In locale i webhook arrivano con `stripe listen --forward-to localhost:5310/api/webhooks/stripe`. |
 | `OpenAI:Chiave`, `Modello` (`gpt-6-astra`) | Analisi dei PDF dei contratti, che propone una regola per prodotto. Senza chiave il riquadro "Compila dal PDF" non compare. |
+| `Motore:Sospeso` | `true` durante il passaggio dal vecchio portale: i webhook di ordini e pagamenti si salvano "in attesa" con i loro dati e non si elaborano. Tornato a `false` (e riavviata l'app), dalla pagina Integrazioni si rimettono in coda. |
+| `Motore:VenditeDal` | Data della prima sincronizzazione delle vendite (come `SYNC_SINCE`): senza, la prima sincronizzazione WooCommerce legge tutti gli ordini e quella Stripe tutte le sessioni e le fatture. Poi WooCommerce riparte dall'ultima sincronizzazione meno 7 giorni. |
+| `Campagne:LunghezzaCodici` (6) | Caratteri casuali dei codici Revolut nuovi dopo `REV-` e la lettera del piano. 6 finché il negozio ha il plugin Consulens Partner Campaigns 0.6.16, che non accetta altro; 7 con il plugin ridotto (decisione 6 del piano). |
+| `PagamentiMensili:CollaboratoreId`, `Attivi` | Collaboratore le cui commissioni da pagare si segnano pagate dal giorno 10 per i mesi precedenti (come `MONTHLY_PAID_COLLABORATOR_ID`). Senza `Attivi` = true si registra solo a mano dalla pagina Commissioni, dove c'è l'anteprima. Non sposta denaro. |
 | `ActiveCampaign:Url`, `Chiave` | Account ActiveCampaign (`https://nome.api-usN.com`) per le segnalazioni: contatto aggiornato e tag `leadCollaborazioni`, che deve già esistere. Senza, le segnalazioni restano "non riuscite" e si possono rimandare. |
 
 ### SQL Server in locale (facoltativo)
@@ -89,7 +93,8 @@ SQL Server vuoto, lo schema si crea dal modello all'avvio in sviluppo.
 |---|---|
 | `RinnoviContratti` | All'avvio e ogni ora rinnova tacitamente i contratti scaduti (prima succedeva a ogni apertura della pagina dei dati). |
 | `InvioSegnalazioni` | Manda ad ActiveCampaign le segnalazioni in coda; all'avvio riprende quelle rimaste in attesa. |
-| `ElaborazioneWebhook` | Elabora uno alla volta gli eventi salvati dai webhook; all'avvio riprende quelli non ancora elaborati. Gli errori restano sull'evento e si riprovano dalla pagina Integrazioni. |
+| `ElaborazioneWebhook` | Elabora uno alla volta gli eventi salvati dai webhook (coupon, ordini, pagamenti, rimborsi); all'avvio riprende quelli non ancora elaborati. Gli errori restano sull'evento e si riprovano dalla pagina Integrazioni. |
+| `PagamentiMensiliAutomatici` | Con `PagamentiMensili:Attivi` = true, ogni ora segna pagate le commissioni scadute del collaboratore configurato. |
 | `InvioCodaEmail` | Spedisce le email in coda (inviti, link, avvisi). |
 
 Nei test (`Testing`) non partono da soli: i test li chiamano quando servono. Sul server IIS il pool dell'applicazione deve
@@ -119,3 +124,9 @@ Le stesse di ConsulensHr:
   `custom.css`. Per le pagine nuove usare i componenti esistenti (`titolo-pagina`, card `radius-15`, `customer-directory`,
   `invoice-filter-bar`, `customer-actions`).
 - **Segreti** solo negli user-secrets o nelle variabili d'ambiente; documenti caricati e file importati mai nel repository.
+- **Importi e SQLite**: SQLite non somma né ordina i `decimal` nel database; le somme si fanno in memoria dopo aver letto
+  gli importi (vale anche su SQL Server, quindi un solo codice).
+- **Bootstrap del tema**: niente classi `*-subtle` (non esistono in questa versione) e niente `d-flex` sugli elementi che
+  si nascondono con l'attributo `hidden` (lo annulla).
+- **Calcoli economici**: ogni cambiamento al motore delle commissioni si decide prima con un esempio numerico (vedi il
+  paragrafo 5 del piano) e diventa un test in `MotoreCommissioniTests`.
