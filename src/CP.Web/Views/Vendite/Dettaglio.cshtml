@@ -25,7 +25,7 @@
                 <div class="col-sm-6"><dt>Cliente</dt><dd>@(v.NomeCliente ?? "—")<br />@v.EmailCliente</dd></div>
                 <div class="col-sm-6"><dt>Data di competenza</dt><dd>@v.DataCompetenza.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</dd></div>
                 <div class="col-sm-6"><dt>Collaboratore</dt><dd>@if (v.CollaboratoreId is { } c) { <a asp-controller="Collaboratori" asp-action="Modifica" asp-route-id="@c">@Model.Collaboratore</a> } else { <span>—</span> }</dd></div>
-                <div class="col-sm-6"><dt>Coupon</dt><dd>@if (Model.Coupon is { } cp) { <a asp-controller="Coupon" asp-action="Modifica" asp-route-id="@cp.Id">@cp.Codice</a> <span class="text-body-secondary">· @cp.Tipo.Nome()</span> } else { <span>—</span> }</dd></div>
+                <div class="col-sm-6"><dt>Coupon</dt><dd>@if (Model.Coupon is { } cp) { <a asp-controller="Coupon" asp-action="Modifica" asp-route-id="@cp.Id">@cp.Codice</a> <span class="text-body-secondary">· @cp.Tipo.Nome()</span> @if (v.ViaLink) { <span class="badge bg-light text-dark border">dal link di tracciamento</span> } } else { <span>—</span> }</dd></div>
                 <div class="col-sm-4"><dt>Totale</dt><dd>@v.Totale.ToString("N2") @v.Valuta</dd></div>
                 <div class="col-sm-4"><dt>Prima degli sconti</dt><dd>@v.Lordo.ToString("N2") @v.Valuta</dd></div>
                 <div class="col-sm-4"><dt>Base per le percentuali</dt><dd>@v.Base.ToString("N2") @v.Valuta <span class="text-body-secondary">(senza IVA e spedizione)</span></dd></div>

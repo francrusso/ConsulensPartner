@@ -34,6 +34,8 @@ public sealed class FiltroWebhookWoo(AppDbContext db, ServizioCampagne campagne)
         // Un rinnovo può contare per l'abbonamento (coupon del primo ordine o collegamento manuale) anche senza coupon: lo
         // decide l'elaborazione leggendo l'abbonamento, e se non conta il contenuto si svuota subito.
         if (AbbonamentiWoo.IdAbbonamenti(corpo).Any()) return true;
+        // Arrivato dal link di tracciamento di un collaboratore: vale come il suo coupon.
+        if (LinkTracciamento.SlugDaOrdine(corpo) is not null) return true;
         if (corpo.TryGetProperty("meta_data", out var meta) && meta.ValueKind == JsonValueKind.Array
             && meta.EnumerateArray().Any(m => LetturaVendite.Testo(m, "key") == "_consulens_coupon_code" && LetturaVendite.Testo(m, "value") is { Length: > 0 }))
             return true;

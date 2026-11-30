@@ -30,6 +30,11 @@ public sealed partial class Collaboratore : Entity
     public Guid? SuperioreId { get; private set; }
     /// <summary>Parte finale dei link di tracciamento (lettere minuscole, numeri e trattini).</summary>
     public string? SlugTracciamento { get; private set; }
+    /// <summary>
+    /// Il coupon con cui vale un ordine arrivato dal link di tracciamento senza coupon. Vuoto: il suo unico coupon per i
+    /// clienti, se ne ha uno solo.
+    /// </summary>
+    public Guid? CouponLinkId { get; private set; }
     public List<SezionePortale> Sezioni { get; private set; } = [];
     public bool Attivo { get; private set; } = true;
     /// <summary>Utente WordPress del vecchio plugin (CCM) da cui è stato importato, se c'è.</summary>
@@ -83,6 +88,9 @@ public sealed partial class Collaboratore : Entity
     }
 
     public bool Vede(SezionePortale sezione) => Sezioni.Contains(sezione);
+
+    /// <summary>Il coupon del link: deve essere suo (lo controlla chi lo imposta).</summary>
+    public void ImpostaCouponLink(Guid? couponId, DateTime adesso) { CouponLinkId = couponId; AggiornatoIl = adesso; }
 
     public void Sospendi(DateTime adesso) { Attivo = false; AggiornatoIl = adesso; }
     public void Riattiva(DateTime adesso) { Attivo = true; AggiornatoIl = adesso; }

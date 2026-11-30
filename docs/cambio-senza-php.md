@@ -29,9 +29,10 @@ Da fare con calma, nei giorni precedenti.
 2. **Il nuovo portale è in produzione** (fase 9), a un indirizzo pubblico HTTPS. Dietro un proxy deve ricevere
    l'indirizzo vero dei visitatori (header inoltrati, fase 8), altrimenti il limite di richieste del questionario
    vale per tutti insieme.
-3. **Funzioni del CCM ancora in uso.** Oltre agli sconti, il CCM ha link di tracciamento, un form lead per Elementor,
-   le dashboard dei collaboratori e un suo motore commissioni. Spegnendolo spariscono tutti: bisogna confermare che
-   non servono più, oppure decidere cosa li sostituisce.
+3. **Funzioni del CCM.** Form lead e dashboard dei collaboratori sono quelli del portale, non del CCM nel negozio
+   (risposta dell'utente, 30/11/2026); il motore commissioni del CCM è un doppione. Restavano i **link di
+   tracciamento** `consulens.online/go/<slug>/`, che il CCM serviva nel negozio: ora li fa il portale
+   (`<portale>/l/<slug>`, vedi sotto e `docs/senza-php.md`), e i vecchi si reindirizzano al passo 6.
 
 **Configurazione del portale.** Si imposta prima, ma la modalità delle campagne resta `Plugin`:
 
@@ -41,6 +42,13 @@ Da fare con calma, nei giorni precedenti.
 | `WooCommerce:IndirizzoWebhook` | `https://<indirizzo del portale>/api/webhooks/woocommerce` |
 | `ActiveCampaign:Url`, `ActiveCampaign:Chiave` | l'account ActiveCampaign, per il tag "Revolut" |
 | `Questionario:Origini` | il sito della landing, es. `["https://consulens.online"]` (se manca vale il sito del negozio) |
+| `App:UrlPubblico` | l'indirizzo pubblico del portale: link delle email, link di tracciamento, webhook, script della landing |
+| `Link:Destinazioni` | dove portano i link di tracciamento, es. `{"home": "https://consulens.online/", "prezzi": "https://consulens.online/prezzi/"}` (se manca: home e /prezzi/ del negozio) |
+
+**Link di tracciamento.** Nella scheda di ogni collaboratore con uno slug, il riquadro "Link di tracciamento" mostra i
+nuovi link; se il collaboratore ha più coupon per i clienti, lì si sceglie il "coupon del link" (con un solo coupon si
+usa quello). Un ordine arrivato dal link senza coupon vale come quel coupon. L'attribuzione degli ordini di WooCommerce
+(WooCommerce → Impostazioni → Avanzate → Funzionalità, "Attribuzione degli ordini") deve essere attiva.
 
 **Codici Revolut.** In **Campagne**, in ogni campagna, nessun lotto deve mostrare "N senza testo". Per i vecchi lotti
 il portale aveva solo l'impronta dei codici. Un codice senza testo non può diventare un coupon nativo, quindi chi l'ha
@@ -74,7 +82,16 @@ In quest'ordine:
    riporta, si ripete.
 5. **Plugin minimo**: in WordPress, controllare che "Consulens Sconti per Prodotto" sia attivo.
 6. **Spegnere i plugin**: in WordPress → Plugin, **disattivare** (non eliminare) Consulens Partner Campaigns, Consulens
-   Portal Connector e il CCM. Disattivandoli i loro dati restano: è ciò che permette di tornare indietro.
+   Portal Connector e il CCM. Disattivandoli i loro dati restano: è ciò che permette di tornare indietro. Subito dopo,
+   i vecchi link `consulens.online/go/…`, che non serve più il CCM, si mandano al portale con due righe nel file
+   `.htaccess` del negozio (SiteGround → Gestione file), prima delle regole di WordPress, oppure con il plugin
+   Redirection:
+
+   ```apache
+   RewriteEngine On
+   RewriteRule ^go/([a-z0-9-]+)/?$ https://collaborazioni.consulens.online/l/$1 [R=302,L]
+   RewriteRule ^go/([a-z0-9-]+)/([a-z0-9_-]+)/?$ https://collaborazioni.consulens.online/l/$1/$2 [R=302,L]
+   ```
 7. **Webhook**: nel portale, Integrazioni → «Verifica le connessioni» → «Crea o riattiva i webhook». Il portale
    riprende i webhook del connettore, che riconosce dal nome "Consulens Portal - …", e crea quelli che mancano. Nella
    tabella devono risultare 5 webhook "Attivo" con l'indirizzo giusto.
@@ -86,7 +103,9 @@ In quest'ordine:
      il totale a 0 €, poi si svuota il carrello (il codice non si consuma);
    - con un prodotto e un coupon partner nel carrello lo sconto è quello del portale;
    - con il coupon che ha sconti diversi per prodotto, gli sconti sono quelli per prodotto (es. 15% e 50%);
-   - un codice già usato prima del cambio viene rifiutato.
+   - un codice già usato prima del cambio viene rifiutato;
+   - un vecchio link `consulens.online/go/<slug>/` porta al negozio passando dal portale, con `utm_campaign=<slug>`
+     nell'indirizzo, e nella scheda del collaboratore il clic risulta contato.
 10. **Al primo ordine vero**: in Integrazioni l'evento arriva e viene elaborato, oppure scartato se non riguarda il
     portale; nessun evento in errore.
 
@@ -95,6 +114,8 @@ In quest'ordine:
   WooCommerce";
 - in Campagne → Codici, controllare i tag "Revolut" rimasti in attesa;
 - confrontare le commissioni dei primi rinnovi;
+- in WooCommerce → Ordini, la colonna "Origine" degli ordini arrivati da un link mostra "Utm: consulens-partner"; nel
+  portale quelle vendite hanno "dal link di tracciamento";
 - controllare i primi rinnovi con un coupon partner: nel primo anno lo sconto della prima annualità; dall'anniversario
   quello dei rinnovi o il prezzo pieno; sull'ordine il campo `_consulens_period_at`. Un rinnovo con più coupon resta
   com'è e lo segnala il log "consulens-sconti-prodotto" di WooCommerce.
@@ -113,7 +134,8 @@ Se dopo il cambio qualcosa di grave non si risolve in fretta, per esempio il che
    selezionano tutti e si spostano nel cestino. Così al checkout torna a valere solo il plugin campagne. I coupon
    partner restano: sono gli stessi di prima.
 4. **Portale in modalità Plugin**: `Campagne:Modalita` = `Plugin`, poi si riavvia il portale.
-5. **Landing**: rimettere il vecchio widget o shortcode del questionario.
+5. **Landing**: rimettere il vecchio widget o shortcode del questionario. Togliere dal `.htaccess` le due righe dei
+   vecchi link `/go/`: li serve di nuovo il CCM.
 6. **Webhook**: si possono lasciare come sono. Sono gli stessi webhook del connettore (stessi numeri), che li filtra
    di nuovo appena è attivo.
 7. **Verifiche**: un codice da 6 caratteri arriva al checkout a 0 € e un coupon partner fa lo sconto giusto.

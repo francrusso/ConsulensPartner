@@ -23,6 +23,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<VoceRegistro> Registro => Set<VoceRegistro>();
     public DbSet<Collaboratore> Collaboratori => Set<Collaboratore>();
+    public DbSet<ClicLink> ClicLink => Set<ClicLink>();
     public DbSet<RegolaEconomica> RegoleEconomiche => Set<RegolaEconomica>();
     public DbSet<Contratto> Contratti => Set<Contratto>();
     public DbSet<Materiale> Materiali => Set<Materiale>();

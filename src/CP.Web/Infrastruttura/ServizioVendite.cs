@@ -99,11 +99,17 @@ public sealed class ServizioVendite(AppDbContext db, IClienteWooCommerce woo, IC
         if (manuale is null && collegati.Count > 1 && ordine.Attribuzioni.Count > 0)
             throw new DomainException($"Attribuzione ambigua per l'ordine {ordine.Id}: verificare i coupon dell'abbonamento.");
         var coupon = collegati.Count == 1 ? collegati[0] : null;
+        // Senza coupon partner né collegamento manuale, un ordine arrivato dal link di tracciamento di un collaboratore vale
+        // come se avesse il suo coupon (scelta del 30/11/2026); un coupon nell'ordine vince sempre sul link.
+        var viaLink = false;
+        if (coupon is null && manuale is null && LinkTracciamento.SlugDaOrdine(json) is { } slug
+            && await LinkTracciamento.CouponAsync(db, slug, ct) is { } delLink)
+            (coupon, viaLink) = (delLink, true);
         if (coupon is null && manuale is null) return null;
 
         var dati = new DatiVendita(Piattaforma.WooCommerce, ordine.Id.ToString(), manuale?.PrincipaleId ?? coupon!.ProprietarioId, coupon?.Id,
             ordine.Email, ordine.Nome, ordine.Totale + ordine.Sconti, ordine.Totale, ordine.BaseRighe, ordine.Valuta, ordine.Stato, ordine.Ricorrente,
-            ordine.PagatoIl, ordine.CreatoIl, ordine.Righe, ordine.Periodi, ordine.Attribuzioni, manuale);
+            ordine.PagatoIl, ordine.CreatoIl, ordine.Righe, ordine.Periodi, ordine.Attribuzioni, manuale, ViaLink: viaLink);
         return await RegistraAsync(dati, esistente, ct);
     }
 

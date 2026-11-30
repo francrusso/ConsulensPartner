@@ -45,7 +45,7 @@ public sealed record DatiVendita(
     Piattaforma Piattaforma, string IdEsterno, Guid? CollaboratoreId, Guid? CouponId, string? EmailCliente, string? NomeCliente,
     decimal Lordo, decimal Totale, decimal Base, string Valuta, string Stato, bool Ricorrente, DateTime? PagataIl, DateTime? CreataIl,
     IReadOnlyList<RigaVendita> Righe, IReadOnlyList<PeriodoCommissione> Periodi, IReadOnlyList<AttribuzioneAbbonamento> Attribuzioni,
-    AttribuzioneManuale? AttribuzioneManuale, string? AbbonamentoStripe = null, string? PagamentoStripe = null);
+    AttribuzioneManuale? AttribuzioneManuale, string? AbbonamentoStripe = null, string? PagamentoStripe = null, bool ViaLink = false);
 
 /// <summary>
 /// Vendita registrata nel portale: un ordine WooCommerce o un pagamento Stripe con un coupon partner o un'attribuzione
@@ -84,6 +84,8 @@ public sealed class Vendita : Entity
     public AttribuzioneManuale? AttribuzioneManuale { get; private set; }
     public string? AbbonamentoStripe { get; private set; }
     public string? PagamentoStripe { get; private set; }
+    /// <summary>Attribuita dal link di tracciamento del collaboratore (ordine senza coupon partner), con il suo coupon.</summary>
+    public bool ViaLink { get; private set; }
     /// <summary>Importo addebitato e rimborsato in centesimi (solo Stripe, dagli eventi di rimborso).</summary>
     public long CentesimiAddebitati { get; private set; }
     public long CentesimiRimborsati { get; private set; }
@@ -126,6 +128,7 @@ public sealed class Vendita : Entity
         Periodi = d.Periodi.ToList();
         Attribuzioni = d.Attribuzioni.ToList();
         AttribuzioneManuale = d.AttribuzioneManuale;
+        ViaLink = d.ViaLink;
         AbbonamentoStripe = d.AbbonamentoStripe ?? AbbonamentoStripe;
         PagamentoStripe = d.PagamentoStripe ?? PagamentoStripe;
         AggiornatoIl = adesso;

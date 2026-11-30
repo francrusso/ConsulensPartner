@@ -75,6 +75,8 @@ public sealed class AppFactory : WebApplicationFactory<Program>
         builder.UseSetting("WooCommerce:SegretoWebhook", SegretoWoo);
         builder.UseSetting("Stripe:SegretoWebhook", SegretoStripe);
         builder.UseSetting("Questionario:Origini:0", OrigineLanding);
+        builder.UseSetting("Link:Destinazioni:home", "https://negozio.test/");
+        builder.UseSetting("Link:Destinazioni:prezzi", "https://negozio.test/prezzi/");
         if (UrlPubblico is not null) builder.UseSetting("App:UrlPubblico", UrlPubblico);
         builder.ConfigureServices(services =>
         {

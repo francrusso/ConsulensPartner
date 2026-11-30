@@ -108,8 +108,13 @@ public sealed class AbbonamentiWoo(AppDbContext db, IClienteWooCommerce woo)
         var maiuscoli = codici.Select(c => c.ToUpperInvariant()).ToList();
         var partner = maiuscoli.Count == 0 ? []
             : await db.Coupon.AsNoTracking().Where(c => maiuscoli.Contains(c.Codice) && c.Affiliato).Select(c => c.Codice).ToListAsync(ct);
-        return codici.Where(c => partner.Contains(c.ToUpperInvariant()))
+        var attribuzioni = codici.Where(c => partner.Contains(c.ToUpperInvariant()))
             .Select(c => new JsonObject { ["subscriptionId"] = idAbbonamento, ["firstOrderId"] = idPrimo, ["couponCode"] = c }).ToList();
+        // Un abbonamento nato dal link di tracciamento, senza coupon partner: i rinnovi vanno con il coupon del link.
+        if (attribuzioni.Count == 0 && !perQuestoPrimo && LinkTracciamento.SlugDaOrdine(primo) is { } slug
+            && await LinkTracciamento.CouponAsync(db, slug, ct) is { } delLink)
+            attribuzioni.Add(new JsonObject { ["subscriptionId"] = idAbbonamento, ["firstOrderId"] = idPrimo, ["couponCode"] = delLink.Codice });
+        return attribuzioni;
     }
 
     /// <summary>

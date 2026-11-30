@@ -136,6 +136,35 @@
                 }
             </section>
 
+            @if (Model.Link.Count > 0)
+            {
+                <section class="card radius-15 p-3 p-md-4">
+                    <h2 class="h6 mb-1">Link di tracciamento</h2>
+                    <p class="small text-body-secondary mb-2">Contano i clic e portano al negozio. Un ordine arrivato dal link senza coupon partner vale come il coupon del link.</p>
+                    @foreach (var (destinazione, url) in Model.Link)
+                    {
+                        <div class="small mb-1">
+                            <code class="text-break">@url</code>
+                            <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-copia="@url" title="Copia il link"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button>
+                            <span class="text-body-secondary">· @Model.Clic.GetValueOrDefault(destinazione) clic in 30 giorni</span>
+                        </div>
+                    }
+                    <form asp-action="CouponLink" asp-route-id="@Model.Id" method="post" class="d-flex gap-2 align-items-end mt-2">
+                        <div class="flex-grow-1">
+                            <label for="couponId" class="form-label small mb-1">Coupon del link</label>
+                            <select id="couponId" name="couponId" class="form-select form-select-sm">
+                                <option value="">Automatico: il suo unico coupon per i clienti</option>
+                                @foreach (var k in Model.CouponPropri)
+                                {
+                                    <option value="@k.Id" selected="@(k.Id == Model.CouponLinkId)">@k.Codice@(k.Attivo ? "" : " (disattivato)")</option>
+                                }
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary btn-sm">Salva</button>
+                    </form>
+                </section>
+            }
+
             @if (Model.Subordinati.Count > 0)
             {
                 <section class="card radius-15 p-3 p-md-4">

@@ -130,6 +130,10 @@ public sealed class ServizioPortalePartner(AppDbContext db, UtenteCorrente utent
     }
 
     /// <summary>Le segnalazioni del collaboratore (senza note interne), con il filtro per stato.</summary>
+    /// <summary>Gli ordini attribuiti al collaboratore dal suo link di tracciamento (senza coupon).</summary>
+    public Task<int> OrdiniDaLinkAsync(Guid collaboratoreId) =>
+        db.Vendite.CountAsync(v => v.CollaboratoreId == collaboratoreId && v.ViaLink);
+
     public async Task<(List<Segnalazione> Segnalazioni, Dictionary<StatoLead, int> Conteggi, int Pagine)> SegnalazioniAsync(Guid collaboratoreId, StatoLead? stato, int pagina)
     {
         var conteggi = await db.Segnalazioni.AsNoTracking().Where(s => s.CollaboratoreId == collaboratoreId)

@@ -22,6 +22,10 @@ public abstract class PaginaPortale
 public sealed class CruscottoViewModel : PaginaPortale
 {
     public required List<Coupon> Coupon { get; init; }
+    /// <summary>I suoi link di tracciamento, i clic degli ultimi 30 giorni e gli ordini attribuiti dal link.</summary>
+    public List<string> Link { get; init; } = [];
+    public int Clic { get; init; }
+    public int OrdiniDaLink { get; init; }
     public RiepilogoCommissioni? Riepilogo { get; init; }
     public List<MovimentoPartner> Movimenti { get; init; } = [];
     public int Pagina { get; init; }
@@ -93,7 +97,7 @@ public sealed class ContrattoPartnerViewModel : PaginaPortale
 /// sezione si controlla qui (A9). Il super amministratore lo vede in anteprima con <c>?collaboratore=…</c>.
 /// </summary>
 public sealed class PortaleController(ServizioPortalePartner servizio, ServizioSegnalazioni segnalazioni, ICatalogoProdotti catalogo,
-    UtenteCorrente utente) : AppController
+    UtenteCorrente utente, LinkTracciamento link) : AppController
 {
     public static readonly (SezionePortale Sezione, string Azione, string Nome, string Icona)[] Sezioni =
     [
@@ -116,12 +120,23 @@ public sealed class PortaleController(ServizioPortalePartner servizio, ServizioS
             if (Sezioni.FirstOrDefault(s => p.Vede(s.Sezione)) is { Azione: { } azione }) return RedirectToAction(azione, new { collaboratore });
             return View("NessunaSezione", p);
         }
-        var m = new CruscottoViewModel { Portale = p, Coupon = await servizio.CouponAsync(p.Collaboratore.Id) };
+        var id = p.Collaboratore.Id;
+        var m = new CruscottoViewModel
+        {
+            Portale = p, Coupon = await servizio.CouponAsync(id),
+            Link = p.Collaboratore.SlugTracciamento is { } slug
+                ? link.Destinazioni.Keys.OrderBy(k => k == LinkTracciamento.Principale ? "" : k)
+                    .Select(k => $"{IndirizzoPortale}/l/{slug}{(k == LinkTracciamento.Principale ? "" : "/" + k)}").ToList()
+                : [],
+            Clic = (await link.ClicRecentiAsync(id)).Values.Sum(),
+            OrdiniDaLink = await servizio.OrdiniDaLinkAsync(id),
+        };
         if (!p.Vede(SezionePortale.Commissioni)) return View(m);
-        var (riepilogo, movimenti, pagine) = await servizio.CommissioniAsync(p.Collaboratore.Id, pagina);
+        var (riepilogo, movimenti, pagine) = await servizio.CommissioniAsync(id, pagina);
         return View(new CruscottoViewModel
         {
-            Portale = p, Coupon = m.Coupon, Riepilogo = riepilogo, Movimenti = movimenti, Pagina = Math.Clamp(pagina, 1, pagine), Pagine = pagine,
+            Portale = p, Coupon = m.Coupon, Link = m.Link, Clic = m.Clic, OrdiniDaLink = m.OrdiniDaLink,
+            Riepilogo = riepilogo, Movimenti = movimenti, Pagina = Math.Clamp(pagina, 1, pagine), Pagine = pagine,
         });
     }
 

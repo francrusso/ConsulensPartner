@@ -48,11 +48,17 @@ public sealed class SchedaCollaboratoreViewModel
     public List<(Guid Id, string Nome)> Subordinati { get; init; } = [];
     public List<Contratto> Contratti { get; init; } = [];
     public AccessoPartner? Accesso { get; init; }
+    /// <summary>I suoi link di tracciamento (destinazione → indirizzo), se ha uno slug.</summary>
+    public List<(string Destinazione, string Url)> Link { get; init; } = [];
+    public Dictionary<string, int> Clic { get; init; } = [];
+    /// <summary>I suoi coupon, tra cui scegliere quello del link.</summary>
+    public List<CP.Domain.Coupons.Coupon> CouponPropri { get; init; } = [];
+    public Guid? CouponLinkId { get; init; }
 }
 
 /// <summary>Collaboratori (partner, affiliati, influencer): anagrafica, gerarchia, sezioni del portale e accesso partner.</summary>
 [Authorize(Policy = Policy.Collaboratori)]
-public sealed class CollaboratoriController(AppDbContext db, ServizioCollaboratori servizio) : AppController
+public sealed class CollaboratoriController(AppDbContext db, ServizioCollaboratori servizio, LinkTracciamento link) : AppController
 {
     public async Task<IActionResult> Index(string? q, TipoCollaboratore? tipo, bool? attivi)
     {
@@ -207,6 +213,31 @@ public sealed class CollaboratoriController(AppDbContext db, ServizioCollaborato
             Subordinati = c is null ? [] : tutti.Where(x => x.SuperioreId == c.Id).Select(x => (x.Id, x.Nome)).ToList(),
             Contratti = c is null ? [] : await db.Contratti.AsNoTracking().Where(x => x.CollaboratoreId == c.Id).OrderByDescending(x => x.DecorrenzaIl).ToListAsync(),
             Accesso = c is null ? null : await servizio.AccessoAsync(c.Id),
+            Link = c?.SlugTracciamento is { } slug ? Link(slug) : [],
+            Clic = c?.SlugTracciamento is null ? [] : await link.ClicRecentiAsync(c.Id),
+            CouponPropri = c is null ? [] : await db.Coupon.AsNoTracking().Where(k => k.ProprietarioId == c.Id).OrderBy(k => k.Codice).ToListAsync(),
+            CouponLinkId = c?.CouponLinkId,
         };
+    }
+
+    /// <summary>I link di un collaboratore: <c>/l/slug</c> per la home e <c>/l/slug/chiave</c> per le altre destinazioni.</summary>
+    private List<(string, string)> Link(string slug) =>
+        link.Destinazioni.Keys.OrderBy(k => k == LinkTracciamento.Principale ? "" : k)
+            .Select(k => (k, $"{IndirizzoPortale}/l/{slug}{(k == LinkTracciamento.Principale ? "" : "/" + k)}")).ToList();
+
+    /// <summary>Il coupon con cui valgono gli ordini arrivati dal suo link senza coupon (vuoto: il suo unico coupon per i clienti).</summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CouponLink(Guid id, Guid? couponId)
+    {
+        if (await db.Collaboratori.FirstOrDefaultAsync(c => c.Id == id) is not { } c) return NotFound();
+        if (couponId is { } k && !await db.Coupon.AnyAsync(x => x.Id == k && x.ProprietarioId == id))
+            Errore("Scegli uno dei coupon del collaboratore.");
+        else
+        {
+            c.ImpostaCouponLink(couponId, DateTime.UtcNow);
+            await db.SaveChangesAsync();
+            Conferma("Coupon del link salvato.");
+        }
+        return RedirectToAction(nameof(Modifica), new { id });
     }
 }

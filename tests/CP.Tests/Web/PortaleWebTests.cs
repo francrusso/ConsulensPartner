@@ -88,7 +88,7 @@ public sealed class PortaleWebTests : IDisposable
         Assert.EndsWith("/Portale", r.RequestMessage!.RequestUri!.AbsolutePath);
         Assert.Contains("Buongiorno, Mario Rossi", pagina);
         Assert.Contains("MROSSI10", pagina);
-        Assert.Contains("consulens.online/go/mario-rossi/", pagina);
+        Assert.Contains("http://localhost/l/mario-rossi", pagina); // link di tracciamento del portale (non più consulens.online/go/)
         Assert.Contains("50,00 €", pagina); // totale di competenza: 30 approvata + 20 pagata
         Assert.Contains("Giulia", pagina);
         Assert.Contains("Paolo", pagina);

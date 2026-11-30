@@ -582,6 +582,13 @@ Presa il 30/11/2026:
    protetto (limiti per indirizzo, CORS solo dal dominio della landing). **Fatto il 30/11/2026** (sotto-fase 10e,
    `docs/senza-php.md`): vale dal giorno del cambio, con le campagne in modalità nativa.
 
+10. **Link di tracciamento** (30/11/2026): non più quelli del CCM nel negozio (`consulens.online/go/<slug>/`), ma una
+    struttura nuova nel portale (`/l/<slug>`) che conta i clic e porta al negozio con i parametri UTM del collaboratore.
+    Un ordine arrivato dal link **senza coupon partner vale come il coupon del collaboratore**: esempio, piano da 300 €
+    comprato dal link di Mario senza codice → 30 € a Mario (10%) e la retrocessione di rete ai superiori, come con il
+    suo codice; il cliente però non ha avuto lo sconto. Un coupon nell'ordine vince sempre sul link. Dettagli in
+    `docs/senza-php.md`.
+
 Ancora aperta:
 
 9. **Server di produzione**: gli stessi server di ConsulensNew (.20/.21) o uno dedicato. Si decide alla fase 8.

@@ -460,6 +460,104 @@ public sealed class CommissioniWebTests : IDisposable
         Assert.Equal(EventoWebhook.PayloadRimosso, (await _app.ConDb(db => db.EventiWebhook.SingleAsync(e => e.IdEsterno == "d-2"))).Payload);
     }
 
+    /// <summary>Un ordine come lo registra WooCommerce dopo un clic sul link di tracciamento (attribuzione nativa degli ordini).</summary>
+    private static string OrdineDaLink(long id, string slug, string? coupon = null) => $$"""
+        {"id":{{id}},"status":"processing","currency":"EUR","total":"115.90","discount_total":"0.00",
+         "date_paid_gmt":"2026-03-15T09:00:00","date_created_gmt":"2026-03-15T08:59:00",
+         "billing":{"first_name":"Cliente","last_name":"Prova","email":"cliente@test.it"},
+         "coupon_lines":[{{(coupon is null ? "" : $"{{\"code\":\"{coupon}\"}}")}}],
+         "line_items":[{"product_id":10,"variation_id":0,"name":"Contabilità","quantity":1,"total":"90.00"}],
+         "meta_data":[{"key":"_wc_order_attribution_source_type","value":"utm"},{"key":"_wc_order_attribution_utm_source","value":"consulens-partner"},
+                      {"key":"_wc_order_attribution_utm_medium","value":"link"},{"key":"_wc_order_attribution_utm_campaign","value":"{{slug}}"}]}
+        """;
+
+    private Task<Collaboratore> ConSlug(Collaboratore c, string slug) => _app.ConDb(async db =>
+    {
+        var x = await db.Collaboratori.SingleAsync(k => k.Id == c.Id);
+        x.Aggiorna(x.Nome, x.Email, x.Tipo, x.Sezioni, slug, DateTime.UtcNow);
+        await db.SaveChangesAsync();
+        return x;
+    });
+
+    [Fact]
+    public async Task Il_link_di_tracciamento_conta_i_clic_e_porta_al_negozio_con_i_parametri_del_collaboratore()
+    {
+        var rete = await Prepara();
+        await ConSlug(rete.Mario, "mario-rossi");
+        var c = _app.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        async Task<string> Vai(string percorso)
+        {
+            var r = await c.GetAsync(percorso);
+            Assert.Equal(HttpStatusCode.Redirect, r.StatusCode);
+            return r.Headers.Location!.ToString();
+        }
+        Assert.Equal("https://negozio.test/?utm_source=consulens-partner&utm_medium=link&utm_campaign=mario-rossi&utm_content=home", await Vai("/l/mario-rossi"));
+        Assert.Equal("https://negozio.test/prezzi/?utm_source=consulens-partner&utm_medium=link&utm_campaign=mario-rossi&utm_content=prezzi", await Vai("/l/Mario-Rossi/prezzi"));
+        Assert.StartsWith("https://negozio.test/?utm_source", await Vai("/l/mario-rossi/sconosciuta")); // destinazione sconosciuta: la home
+        Assert.Equal("https://negozio.test/", await Vai("/l/nessuno"));                                   // slug sconosciuto: nessun parametro
+
+        var clic = await _app.ConDb(db => db.ClicLink.AsNoTracking().OrderBy(x => x.Destinazione).Select(x => new { x.Destinazione, x.Clic }).ToListAsync());
+        Assert.Equal([("home", 2), ("prezzi", 1)], clic.Select(x => (x.Destinazione, x.Clic)));
+    }
+
+    [Fact]
+    public async Task Un_ordine_arrivato_dal_link_senza_coupon_vale_come_il_coupon_del_collaboratore()
+    {
+        var admin = await Admin();
+        var rete = await Prepara();
+        await ConSlug(rete.Mario, "mario-rossi");
+
+        // Il filtro all'ingresso lo tiene; va a Mario con ROSSI10, con la sua retrocessione diretta e quella di rete di Luca.
+        await Invia(WebhookWoo(OrdineDaLink(3101, "mario-rossi"), "order.created", "d-1"));
+        var vendita = await _app.ConDb(db => db.Vendite.AsNoTracking().SingleAsync());
+        Assert.Equal((rete.Mario.Id, rete.Coupon.Id, true), (vendita.CollaboratoreId!.Value, vendita.CouponId!.Value, vendita.ViaLink));
+        var k = await Commissioni();
+        Assert.Equal([(rete.Mario.Id, 30m), (rete.Luca.Id, 8m)], k.Select(x => (x.BeneficiarioId, x.Importo)));
+        Assert.Contains("dal link di tracciamento", await (await admin.GetAsync($"/Vendite/Dettaglio/{vendita.Id}")).Testo());
+
+        // Il collaboratore vede i suoi link e l'ordine arrivato dal link.
+        var portale = await (await admin.GetAsync($"/Portale?collaboratore={rete.Mario.Id}")).Testo();
+        Assert.Contains("http://localhost/l/mario-rossi/prezzi", portale);
+        Assert.Contains("1 ordini dal link", portale);
+
+        // Con un coupon nell'ordine vince il coupon: niente "dal link".
+        await Invia(WebhookWoo(OrdineDaLink(3102, "mario-rossi", coupon: "rossi10"), "order.created", "d-2"));
+        Assert.False((await VenditaDb(3102)).ViaLink);
+    }
+
+    [Fact]
+    public async Task Se_il_coupon_del_link_non_si_puo_decidere_l_evento_resta_in_errore_finche_lo_staff_lo_sceglie()
+    {
+        var admin = await Admin();
+        var rete = await Prepara();
+        await ConSlug(rete.Mario, "mario-rossi");
+        var secondo = await _app.ConDb(async db =>
+        {
+            var x = new Coupon(CouponTests.Dati(codice: "ROSSI20"), await db.Collaboratori.SingleAsync(c => c.Id == rete.Mario.Id), DateTime.UtcNow);
+            db.Coupon.Add(x);
+            await db.SaveChangesAsync();
+            return x;
+        });
+
+        await Invia(WebhookWoo(OrdineDaLink(3201, "mario-rossi"), "order.created", "d-1"));
+        var evento = await _app.ConDb(db => db.EventiWebhook.AsNoTracking().SingleAsync());
+        Assert.Equal(StatoEvento.Errore, evento.Stato);
+        Assert.Contains("ha più coupon per i clienti", evento.UltimoErrore);
+
+        // Lo staff sceglie ROSSI20 come coupon del link e riprova l'evento.
+        var scheda = $"/Collaboratori/Modifica/{rete.Mario.Id}";
+        Assert.Contains("Coupon del link", await (await admin.GetAsync(scheda)).Testo());
+        await admin.InviaForm(scheda, $"/Collaboratori/CouponLink/{rete.Mario.Id}", new() { ["couponId"] = secondo.Id.ToString() });
+        await admin.InviaForm("/Integrazioni", $"/Integrazioni/Riprova/{evento.Id}", []);
+        await _app.ConDb(async db =>
+        {
+            await _app.Services.GetRequiredService<ElaborazioneWebhook>().ElaboraAsync(evento.Id, CancellationToken.None);
+            return 0;
+        });
+        Assert.Equal((secondo.Id, true), ((await VenditaDb(3201)).CouponId!.Value, (await VenditaDb(3201)).ViaLink));
+    }
+
     [Fact]
     public async Task Vendite_e_commissioni_richiedono_i_loro_permessi()
     {

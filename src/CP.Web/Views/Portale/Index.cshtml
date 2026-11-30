@@ -34,11 +34,14 @@
     <div class="col-lg-5">
         <section class="card radius-15 p-3 p-md-4 h-100">
             <h2 class="h6 mb-1">Link di tracciamento</h2>
-            <p class="small text-body-secondary mb-2">Il tuo link personale.</p>
-            @if (c.SlugTracciamento is { } slug)
+            <p class="small text-body-secondary mb-2">I tuoi link personali: chi compra dopo averli aperti, anche senza codice, conta come tuo cliente.</p>
+            @if (Model.Link.Count > 0)
             {
-                var link = $"consulens.online/go/{slug}/";
-                <div class="d-flex align-items-center gap-2"><code>@link</code><button type="button" class="btn btn-link btn-sm p-0" data-copia="https://@link" title="Copia il link"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button></div>
+                @foreach (var url in Model.Link)
+                {
+                    <div class="d-flex align-items-center gap-2 mb-1"><code class="text-break">@url</code><button type="button" class="btn btn-link btn-sm p-0" data-copia="@url" title="Copia il link"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button></div>
+                }
+                <p class="small text-body-secondary mb-0 mt-2">@Model.Clic clic negli ultimi 30 giorni · @Model.OrdiniDaLink ordini dal link</p>
             }
             else { <p class="small text-body-secondary mb-0">Nessun link di tracciamento configurato.</p> }
         </section>

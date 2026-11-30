@@ -49,6 +49,19 @@ internal sealed class CollaboratoreConfiguration : IEntityTypeConfiguration<Coll
     }
 }
 
+internal sealed class ClicLinkConfiguration : IEntityTypeConfiguration<ClicLink>
+{
+    public void Configure(EntityTypeBuilder<ClicLink> b)
+    {
+        b.ToTable("ClicLink");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.Destinazione).HasMaxLength(ClicLink.LunghezzaDestinazione).IsRequired();
+        b.HasOne<Collaboratore>().WithMany().HasForeignKey(x => x.CollaboratoreId).OnDelete(DeleteBehavior.Cascade);
+        b.HasIndex(x => new { x.CollaboratoreId, x.Destinazione, x.Giorno }).IsUnique();
+    }
+}
+
 internal sealed class RegolaEconomicaConfiguration : IEntityTypeConfiguration<RegolaEconomica>
 {
     public void Configure(EntityTypeBuilder<RegolaEconomica> b)
