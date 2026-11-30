@@ -7,11 +7,10 @@
     var sconto = k is null ? null : k.Modo == ModoSconto.PerProdotto ? "variabile per prodotto"
         : k.TipoSconto == TipoSconto.Percentuale ? $"{k.Sconto:0.##}%" : Euro(k.Sconto);
 }
-<partial name="_NavPortale" model="Model.Portale" />
-<div class="mb-3">
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Listino servizi</h1>
-    <p class="small text-body-secondary mb-0">Prezzi dei prodotti del negozio con lo sconto del tuo coupon.</p>
 </div>
+<partial name="_NavPortale" model="Model.Portale" />
 
 <section class="customer-directory">
     <form asp-action="Listino" method="get" class="invoice-filter-bar customer-filter-form">
@@ -35,30 +34,40 @@
             <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
         </div>
     </form>
-    @if (k is not null)
-    {
-        <p class="small mb-2">Coupon <button type="button" class="btn btn-link btn-sm p-0" data-copia="@k.Codice" title="Copia il codice"><code>@k.Codice</code> <i class="ri-file-copy-line" aria-hidden="true"></i></button> · sconto @sconto</p>
-    }
-    else { <p class="small text-body-secondary mb-2">Nessun coupon clienti associato: i prezzi sono quelli di listino.</p> }
-    @if (Model.Avviso is { } av) { <div class="alert alert-warning small">@av</div> }
+    <partial name="_ChipRicerca" />
 
-    <div class="card radius-15 table-responsive p-1 customer-results">
-        <table class="table mb-0 align-middle small">
-            <thead><tr><th scope="col">Prodotto</th><th scope="col">SKU</th><th scope="col" class="text-end">Prezzo</th><th scope="col" class="text-end">Con il coupon</th><th scope="col"></th></tr></thead>
+    @* Coupon applicato ai prezzi: si copia premendolo. *@
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        @if (k is not null)
+        {
+            <span class="etichetta">Prezzi dei prodotti del negozio con lo sconto del tuo coupon</span>
+            <button type="button" class="codice-partner" data-copia="@k.Codice" title="Copia il codice"><code>@k.Codice</code> <i class="ri-file-copy-line" aria-hidden="true"></i></button>
+            <span class="etichetta">sconto @sconto</span>
+        }
+        else { <span class="etichetta">Nessun coupon clienti associato: i prezzi sono quelli di listino.</span> }
+    </div>
+    @if (Model.Avviso is { } av) { <div class="alert alert-warning radius-15">@av</div> }
+
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead><tr><th scope="col">Prodotto</th><th scope="col">SKU</th><th scope="col" class="text-end">Prezzo</th><th scope="col" class="text-end">Con il coupon</th><th scope="col"><span class="visually-hidden">Negozio</span></th></tr></thead>
             <tbody>
-                @if (Model.Prezzi.Count == 0) { <tr><td colspan="5" class="text-body-secondary">@(Model.Ricerca is null ? "Nessun prodotto pubblicato." : "Nessun prodotto corrisponde alla ricerca.")</td></tr> }
+                @if (Model.Prezzi.Count == 0)
+                {
+                    <tr><td colspan="5" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-price-tag-3-line"></i></span><div>@(Model.Ricerca is null ? "Nessun prodotto pubblicato." : "Nessun prodotto corrisponde alla ricerca.")</div></td></tr>
+                }
                 @foreach (var p in Model.Prezzi)
                 {
-                    <tr>
-                        <td><strong>@p.Etichetta</strong></td>
-                        <td>@(p.Sku ?? $"#{p.VarianteId ?? p.ProdottoId}")</td>
-                        <td class="text-end">@(p.Prezzo is { } pr ? (p.ScontoProdotto is null ? Euro(pr) : Html.Raw($"<del>{Euro(pr)}</del>")) : "Su richiesta")</td>
-                        <td class="text-end">
+                    <tr class="customer-result-row">
+                        <td data-label="Prodotto"><span class="customer-name"><i class="ri-shopping-bag-3-line" aria-hidden="true"></i><span>@p.Etichetta</span></span></td>
+                        <td data-label="SKU"><span class="etichetta">@(p.Sku ?? $"#{p.VarianteId ?? p.ProdottoId}")</span></td>
+                        <td data-label="Prezzo" class="text-end">@(p.Prezzo is { } pr ? (p.ScontoProdotto is null ? Euro(pr) : Html.Raw($"<del>{Euro(pr)}</del>")) : "Su richiesta")</td>
+                        <td data-label="Con il coupon" class="text-end">
                             @if (p.Prezzo is null) { <span>—</span> }
-                            else if (p.ScontoProdotto is null) { <span class="text-body-secondary">Coupon non applicabile</span> }
-                            else { <strong>@Euro(p.Scontato!.Value)</strong>@if (k?.Modo == ModoSconto.PerProdotto) { <span class="text-body-secondary"> (−@p.ScontoProdotto?.ToString("0.##")%)</span> } }
+                            else if (p.ScontoProdotto is null) { <span class="etichetta">Coupon non applicabile</span> }
+                            else { <strong>@Euro(p.Scontato!.Value)</strong>@if (k?.Modo == ModoSconto.PerProdotto) { <span class="etichetta"> (−@p.ScontoProdotto?.ToString("0.##")%)</span> } }
                         </td>
-                        <td class="text-end">@if (p.Url is { } u) { <a href="@u" target="_blank" rel="noopener noreferrer">Apri <i class="ri-external-link-line" aria-hidden="true"></i></a> }</td>
+                        <td data-label="Negozio" class="text-end">@if (p.Url is { } u) { <a href="@u" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary btn-sm">Apri <i class="ri-external-link-line" aria-hidden="true"></i></a> }</td>
                     </tr>
                 }
             </tbody>

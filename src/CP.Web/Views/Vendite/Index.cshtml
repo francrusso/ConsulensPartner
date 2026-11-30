@@ -7,7 +7,7 @@
 }
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Vendite</h1>
-    <span class="small text-body-secondary">@Model.Totale @(Model.Totale == 1 ? "vendita" : "vendite")</span>
+    <span class="etichetta">@Model.Totale @(Model.Totale == 1 ? "vendita" : "vendite")</span>
 </div>
 
 <section class="customer-directory">
@@ -42,7 +42,7 @@
     </form>
     <partial name="_ChipRicerca" />
 
-    <div class="card radius-15 table-responsive p-1 customer-results">
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
         <table class="table mb-0 align-middle">
             <thead>
                 <tr>
@@ -64,12 +64,17 @@
                 @foreach (var r in Model.Righe)
                 {
                     var v = r.Vendita;
-                    <tr>
+                    <tr class="customer-result-row">
                         <td data-label="Data" class="text-nowrap">@v.DataCompetenza.ToLocalTime().ToString("dd/MM/yyyy")</td>
                         <td data-label="Ordine">
-                            <a asp-action="Dettaglio" asp-route-id="@v.Id">@v.Piattaforma.Nome() @(v.Piattaforma == Piattaforma.WooCommerce ? "#" : "")@v.IdEsterno</a>
-                            @if (v.Ricorrente) { <span class="badge bg-light text-dark border ms-1">Rinnovo</span> }
-                            @if (v.AttribuzioneManuale is not null) { <span class="badge bg-info text-dark ms-1">Manuale</span> }
+                            <a class="customer-name" asp-action="Dettaglio" asp-route-id="@v.Id"><i class="ri-shopping-bag-3-line" aria-hidden="true"></i><span>@v.Piattaforma.Nome() @(v.Piattaforma == Piattaforma.WooCommerce ? "#" : "")@v.IdEsterno</span></a>
+                            @if (v.Ricorrente || v.AttribuzioneManuale is not null)
+                            {
+                                <div class="gruppo-stati mt-1">
+                                    @if (v.Ricorrente) { <span class="badge-stato stato-info"><span class="pallino-stato" aria-hidden="true"></span>Rinnovo</span> }
+                                    @if (v.AttribuzioneManuale is not null) { <span class="badge-stato stato-info"><span class="pallino-stato" aria-hidden="true"></span>Manuale</span> }
+                                </div>
+                            }
                         </td>
                         <td data-label="Cliente">@(v.NomeCliente ?? "—")<div class="small text-body-secondary">@v.EmailCliente</div></td>
                         <td data-label="Collaboratore">@(r.Collaboratore ?? "—")</td>
@@ -77,8 +82,10 @@
                         <td data-label="Totale" class="text-end text-nowrap">@v.Totale.ToString("N2") @v.Valuta</td>
                         <td data-label="Commissioni" class="text-end text-nowrap">@r.Commissioni.ToString("N2")</td>
                         <td data-label="Stato">
-                            <span class="badge @(v.Pagabile ? "bg-success" : v.Chiusa ? "bg-secondary" : "bg-warning text-dark")">@Vendita.NomeStato(v.Piattaforma, v.Stato)</span>
-                            @if (v.QuotaRimborsata > 0) { <span class="badge bg-danger ms-1">@(v.QuotaRimborsata >= 1 ? "Rimborsata" : "Rimborsata in parte")</span> }
+                            <span class="gruppo-stati">
+                                <span class="badge-stato @(v.Pagabile ? "stato-attivo" : v.Chiusa ? "stato-spento" : "stato-attesa")"><span class="pallino-stato" aria-hidden="true"></span>@Vendita.NomeStato(v.Piattaforma, v.Stato)</span>
+                                @if (v.QuotaRimborsata > 0) { <span class="badge-stato stato-errore"><span class="pallino-stato" aria-hidden="true"></span>@(v.QuotaRimborsata >= 1 ? "Rimborsata" : "Rimborsata in parte")</span> }
+                            </span>
                         </td>
                     </tr>
                 }

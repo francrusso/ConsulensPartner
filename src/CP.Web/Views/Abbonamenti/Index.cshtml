@@ -6,98 +6,102 @@
     var f = Model.Form;
     var a = Model.Anteprima;
 }
-<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
+@*
+    Come i moduli di ConsulensHr: sezione con i numeri dell'abbonamento e la scelta a mano dei collaboratori,
+    poi la verifica da confermare.
+*@
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Attribuzione abbonamenti</h1>
 </div>
 
-<div class="row g-3">
-    <div class="col-xl-8">
-        <form asp-action="Index" method="post" class="card radius-15 p-3 p-md-4" novalidate>
-            <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
-            @if (!Model.WooCommerce) { <div class="alert alert-warning small">WooCommerce non è configurato: il collegamento non si può verificare.</div> }
-            <p class="small text-body-secondary">
-                Collega un abbonamento WooCommerce al collaboratore che deve ricevere le commissioni del primo ordine e dei rinnovi. Di norma
-                vale il coupon del primo ordine; se non c'è o non è univoco, scegli i collaboratori a mano. Si scrive solo il collegamento
-                sull'abbonamento: totali, coupon e pagamenti non cambiano.
-            </p>
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label for="Abbonamento" class="form-label">Numero abbonamento</label>
-                    <input id="Abbonamento" name="Abbonamento" value="@f.Abbonamento" inputmode="numeric" class="form-control" required readonly="@(a is not null)" />
-                </div>
-                <div class="col-md-6">
-                    <label for="PrimoOrdine" class="form-label">Numero del primo ordine</label>
-                    <input id="PrimoOrdine" name="PrimoOrdine" value="@f.PrimoOrdine" inputmode="numeric" class="form-control" required readonly="@(a is not null)" />
-                </div>
-                <div class="col-12">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="Manuale" name="Manuale" value="true" checked="@f.Manuale" disabled="@(a is not null)" />
-                        <label class="form-check-label" for="Manuale">Scegli i collaboratori a mano</label>
-                    </div>
-                </div>
-                <div class="col-md-6" data-manuale>
-                    <label for="PrincipaleId" class="form-label">Collaboratore principale</label>
-                    <select id="PrincipaleId" name="PrincipaleId" class="form-select" disabled="@(a is not null)">
-                        <option value="">Scegli…</option>
-                        @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@(f.PrincipaleId == id)">@nome</option> }
-                    </select>
-                </div>
-                <div class="col-md-6" data-manuale>
-                    <label for="Origine" class="form-label">Tipo di cliente</label>
-                    <select id="Origine" name="Origine" class="form-select" disabled="@(a is not null)">
-                        @foreach (var o in Enum.GetValues<OrigineCliente>()) { <option value="@o" selected="@(f.Origine == o)">@o.Nome()</option> }
-                    </select>
-                    <p class="small text-body-secondary mt-1 mb-0">Con un coupon di segnalazione nel primo ordine diventa comunque un lead.</p>
-                </div>
-                <div class="col-12" data-manuale>
-                    <span class="form-label d-block">Collaboratori di rete (facoltativi)</span>
-                    <div class="griglia-permessi">
-                        @foreach (var (id, nome) in Model.Collaboratori)
-                        {
-                            <div class="form-check">
-                                <input class="form-check-input" type="checkbox" id="rete-@id" name="Rete" value="@id" checked="@f.Rete.Contains(id)" disabled="@(a is not null)" />
-                                <label class="form-check-label" for="rete-@id">@nome</label>
-                            </div>
-                        }
-                    </div>
-                    <p class="small text-body-secondary mt-1 mb-0">Ricevono la retrocessione di rete del loro contratto, senza seguire la gerarchia.</p>
+<form asp-action="Index" method="post" novalidate>
+    <div asp-validation-summary="All" class="alert alert-danger radius-15" role="alert"></div>
+    @if (!Model.WooCommerce) { <div class="alert alert-warning radius-15">WooCommerce non è configurato: il collegamento non si può verificare.</div> }
+
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloAbbonamento">
+        <h2 class="titolo-sezione-profilo" id="titoloAbbonamento">Abbonamento</h2>
+        <p class="descrizione-sezione">
+            Collega un abbonamento WooCommerce al collaboratore che deve ricevere le commissioni del primo ordine e dei rinnovi. Di norma
+            vale il coupon del primo ordine; se non c'è o non è univoco, scegli i collaboratori a mano. Si scrive solo il collegamento
+            sull'abbonamento: totali, coupon e pagamenti non cambiano.
+        </p>
+        <div class="campi-profilo">
+            <div class="campo-largo">
+                <label for="Abbonamento" class="form-label">Numero abbonamento</label>
+                <input id="Abbonamento" name="Abbonamento" value="@f.Abbonamento" inputmode="numeric" class="form-control" required readonly="@(a is not null)" />
+            </div>
+            <div class="campo-largo">
+                <label for="PrimoOrdine" class="form-label">Numero del primo ordine</label>
+                <input id="PrimoOrdine" name="PrimoOrdine" value="@f.PrimoOrdine" inputmode="numeric" class="form-control" required readonly="@(a is not null)" />
+            </div>
+            <div class="campo-intero">
+                <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="Manuale" name="Manuale" value="true" checked="@f.Manuale" disabled="@(a is not null)" />
+                    <label class="form-check-label" for="Manuale">Scegli i collaboratori a mano</label>
                 </div>
             </div>
+            <div class="campo-largo" data-manuale>
+                <label for="PrincipaleId" class="form-label">Collaboratore principale</label>
+                <select id="PrincipaleId" name="PrincipaleId" class="form-select" disabled="@(a is not null)">
+                    <option value="">Scegli…</option>
+                    @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@(f.PrincipaleId == id)">@nome</option> }
+                </select>
+            </div>
+            <div class="campo-largo" data-manuale>
+                <label for="Origine" class="form-label">Tipo di cliente</label>
+                <select id="Origine" name="Origine" class="form-select" disabled="@(a is not null)" aria-describedby="notaOrigine">
+                    @foreach (var o in Enum.GetValues<OrigineCliente>()) { <option value="@o" selected="@(f.Origine == o)">@o.Nome()</option> }
+                </select>
+                <div class="form-text" id="notaOrigine">Con un coupon di segnalazione nel primo ordine diventa comunque un lead.</div>
+            </div>
+            <div class="campo-intero" data-manuale>
+                <span class="form-label d-block" id="etichettaRete">Collaboratori di rete (facoltativi)</span>
+                <div class="griglia-scelte" role="group" aria-labelledby="etichettaRete" aria-describedby="notaRete">
+                    @foreach (var (id, nome) in Model.Collaboratori)
+                    {
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="rete-@id" name="Rete" value="@id" checked="@f.Rete.Contains(id)" disabled="@(a is not null)" />
+                            <label class="form-check-label" for="rete-@id">@nome</label>
+                        </div>
+                    }
+                </div>
+                <div class="form-text" id="notaRete">Ricevono la retrocessione di rete del loro contratto, senza seguire la gerarchia.</div>
+            </div>
+        </div>
+    </section>
 
-            @if (a is not null)
-            {
-                @* Valori già verificati: si rimandano uguali con la conferma. *@
-                <input type="hidden" name="Revisione" value="@f.Revisione" />
-                @if (f.Manuale)
-                {
-                    <input type="hidden" name="Manuale" value="true" />
-                    <input type="hidden" name="PrincipaleId" value="@f.PrincipaleId" />
-                    <input type="hidden" name="Origine" value="@f.Origine" />
-                    @foreach (var id in f.Rete) { <input type="hidden" name="Rete" value="@id" /> }
-                }
-                <div class="alert alert-info mt-4 mb-0">
-                    <h2 class="h6">Verifica</h2>
-                    <ul class="mb-2">
-                        <li>Abbonamento #@a.AbbonamentoId (@a.StatoAbbonamento), fatturazione ogni @a.Mesi @(a.Mesi == 1 ? "mese" : "mesi"); primo ordine #@a.PrimoOrdineId</li>
-                        <li>Collaboratore: <strong>@a.Collaboratore</strong> · @a.Origine.Nome()@(a.CodiceCoupon.Length > 0 ? $" · coupon {a.CodiceCoupon}" : "")</li>
-                        @if (a.Rete.Count > 0) { <li>Rete: @string.Join(", ", a.Rete)</li> }
-                        @if (a.SostituisceEsistente) { <li class="text-danger">Sostituisce il collegamento già presente sull'abbonamento.</li> }
-                    </ul>
-                    <div class="d-flex gap-2">
-                        <button type="submit" name="conferma" value="true" class="btn btn-primary">Conferma il collegamento</button>
-                        <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
-                    </div>
-                </div>
-            }
-            else
-            {
-                <div class="d-flex justify-content-end gap-2 mt-4">
-                    <button type="submit" class="btn btn-primary" disabled="@(!Model.WooCommerce)">Verifica</button>
-                </div>
-            }
-        </form>
-    </div>
-</div>
+    @if (a is not null)
+    {
+        @* Valori già verificati: si rimandano uguali con la conferma. *@
+        <input type="hidden" name="Revisione" value="@f.Revisione" />
+        @if (f.Manuale)
+        {
+            <input type="hidden" name="Manuale" value="true" />
+            <input type="hidden" name="PrincipaleId" value="@f.PrincipaleId" />
+            <input type="hidden" name="Origine" value="@f.Origine" />
+            @foreach (var id in f.Rete) { <input type="hidden" name="Rete" value="@id" /> }
+        }
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloVerifica">
+            <h2 class="titolo-sezione-profilo" id="titoloVerifica">Verifica</h2>
+            <dl class="valori-profilo">
+                <div class="campo-intero"><dt>Abbonamento</dt><dd>Abbonamento #@a.AbbonamentoId (@a.StatoAbbonamento), fatturazione ogni @a.Mesi @(a.Mesi == 1 ? "mese" : "mesi"); primo ordine #@a.PrimoOrdineId</dd></div>
+                <div class="campo-intero"><dt>Collaboratore</dt><dd>@a.Collaboratore · @a.Origine.Nome()@(a.CodiceCoupon.Length > 0 ? $" · coupon {a.CodiceCoupon}" : "")</dd></div>
+                @if (a.Rete.Count > 0) { <div class="campo-intero"><dt>Rete</dt><dd>@string.Join(", ", a.Rete)</dd></div> }
+                @if (a.SostituisceEsistente) { <div class="campo-intero"><dd><span class="badge-stato stato-errore"><span class="pallino-stato" aria-hidden="true"></span>Sostituisce il collegamento già presente sull'abbonamento.</span></dd></div> }
+            </dl>
+        </section>
+        <div class="azioni-modulo mb-4">
+            <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+            <button type="submit" name="conferma" value="true" class="btn btn-primary">Conferma il collegamento <i class="ri-link" aria-hidden="true"></i></button>
+        </div>
+    }
+    else
+    {
+        <div class="azioni-modulo mb-4">
+            <button type="submit" class="btn btn-primary" disabled="@(!Model.WooCommerce)">Verifica <i class="ri-search-line" aria-hidden="true"></i></button>
+        </div>
+    }
+</form>
 
 @section Scripts {
     <script>

@@ -13,135 +13,152 @@
         : (valore * (riga.Fatturazione == Fatturazione.Automatica ? mesi / 12 : 1)).ToString("C", it);
     string Periodicita(decimal mesi) => mesi switch { 1 => "Mensile", 3 => "Trimestrale", 12 => "Annuale", _ => $"{mesi:0.##} mesi" };
 }
-<partial name="_NavPortale" model="Model.Portale" />
-<div class="mb-3">
+@*
+    Come la scheda di ConsulensHr: intestazione con tipo, stato e documento; poi dati, note, rinnovi e condizioni economiche in sezioni.
+*@
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Il tuo contratto</h1>
-    <p class="small text-body-secondary mb-0">Dati, condizioni e documenti dell'accordo di partnership.</p>
 </div>
+<partial name="_NavPortale" model="Model.Portale" />
 
 @if (c is null)
 {
-    <section class="card radius-15 p-4 text-body-secondary">Nessun contratto è ancora associato al tuo profilo.</section>
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo">
+        <div class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-file-text-line"></i></span><div>Nessun contratto è ancora associato al tuo profilo.</div></div>
+    </section>
 }
 else
 {
     var stato = c.StatoEffettivo(DateTime.UtcNow);
-    <section class="card radius-15 p-3 p-md-4 mb-3 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2">
-        <div>
-            <span class="badge @(stato == StatoContratto.FirmatoAttivo ? "bg-success" : "bg-secondary")">@stato.Nome()</span>
-            <h2 class="h5 mb-0 mt-1">@c.Tipo</h2>
-            <p class="small text-body-secondary mb-0">Contratto @c.Numero</p>
-        </div>
-        @if (c.FileFirmato is not null)
-        {
-            <div class="text-md-end">
-                <a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@c.Id" class="btn btn-primary btn-sm"><i class="ri-download-2-line" aria-hidden="true"></i> Scarica la copia firmata</a>
-                @if (DocumentiFirmati.FirmatoDigitalmente(c.FileFirmato))
+    <div class="scheda-profilo">
+        <div class="card radius-15 p-3 p-md-4 mb-3">
+            <div class="intestazione-scheda">
+                <div class="identita">
+                    <span class="icona-scheda" aria-hidden="true"><i class="ri-file-text-line"></i></span>
+                    <div>
+                        <h2 class="nome-profilo">
+                            @c.Tipo
+                            <partial name="~/Views/Contratti/_StatoContratto.cshtml" model="stato" />
+                        </h2>
+                        <div class="sotto-nome">Contratto @c.Numero</div>
+                    </div>
+                </div>
+                @if (c.FileFirmato is not null)
                 {
-                    <div class="small text-body-secondary mt-1">Firmato digitalmente (.p7m): si apre con un programma di verifica della firma.</div>
+                    <div class="azioni-scheda">
+                        <a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@c.Id" class="btn btn-primary btn-sm">Scarica la copia firmata <i class="ri-download-2-line" aria-hidden="true"></i></a>
+                    </div>
                 }
             </div>
-        }
-    </section>
-
-    <div class="row g-3 mb-3">
-        <div class="col-lg-7">
-            <section class="card radius-15 p-3 p-md-4 h-100">
-                <h2 class="h6 mb-2">Dati del contratto</h2>
-                <dl class="row mb-0 small">
-                    <div class="col-sm-6"><dt>Numero</dt><dd>@c.Numero</dd></div>
-                    <div class="col-sm-6"><dt>Partner</dt><dd>@Model.Portale.Collaboratore.Nome</dd></div>
-                    <div class="col-sm-6"><dt>Prima firma</dt><dd>@Data(c.FirmatoIl)</dd></div>
-                    <div class="col-sm-6"><dt>Decorrenza</dt><dd>@Data(c.DecorrenzaIl)</dd></div>
-                    <div class="col-sm-6"><dt>Scadenza attuale</dt><dd>@Data(c.ScadenzaIl)</dd></div>
-                    <div class="col-sm-6"><dt>Rinnovo</dt><dd>@(c.RinnovoTacito ? $"Tacito ogni {c.MesiRinnovo} mesi" : c.Ricorrente ? "Ricorrente" : "Non previsto")</dd></div>
-                </dl>
-            </section>
+            @if (c.FileFirmato is not null && DocumentiFirmati.FirmatoDigitalmente(c.FileFirmato))
+            {
+                <p class="descrizione-sezione mt-3 mb-0">Firmato digitalmente (.p7m): si apre con un programma di verifica della firma.</p>
+            }
         </div>
-        <div class="col-lg-5">
-            <section class="card radius-15 p-3 p-md-4 h-100">
-                <h2 class="h6 mb-2">Note contrattuali</h2>
-                <p class="small text-pre-wrap mb-0">@(c.Termini ?? "Nessuna nota contrattuale aggiuntiva.")</p>
-            </section>
-        </div>
-    </div>
 
-    @if (c.StoricoRinnovi.Count > 0)
-    {
-        <section class="card radius-15 p-3 p-md-4 mb-3">
-            <h2 class="h6 mb-2">Storico dei rinnovi</h2>
-            <div class="table-responsive">
-                <table class="table table-sm mb-0 small">
-                    <thead><tr><th scope="col">Rinnovato il</th><th scope="col">Scadenza precedente</th><th scope="col">Nuova scadenza</th><th scope="col">Modalità</th></tr></thead>
-                    <tbody>
-                        @foreach (var x in c.StoricoRinnovi.OrderByDescending(x => x.RinnovatoIl))
-                        {
-                            <tr><td>@Data(x.RinnovatoIl)</td><td>@Data(x.ScadenzaPrecedente)</td><td>@Data(x.NuovaScadenza)</td><td>@(x.Origine == OrigineRinnovo.Automatico ? "Tacito" : "Manuale")</td></tr>
-                        }
-                    </tbody>
-                </table>
+        <div class="row g-3 mb-3">
+            <div class="col-lg-7">
+                <section class="card radius-15 p-3 p-md-4 mb-0 h-100 sezione-profilo" aria-labelledby="titoloDati">
+                    <h2 class="titolo-sezione-profilo" id="titoloDati">Dati del contratto</h2>
+                    <dl class="valori-profilo">
+                        <div class="campo-largo"><dt>Numero</dt><dd>@c.Numero</dd></div>
+                        <div class="campo-largo"><dt>Partner</dt><dd>@Model.Portale.Collaboratore.Nome</dd></div>
+                        <div class="campo-largo"><dt>Prima firma</dt><dd>@Data(c.FirmatoIl)</dd></div>
+                        <div class="campo-largo"><dt>Decorrenza</dt><dd>@Data(c.DecorrenzaIl)</dd></div>
+                        <div class="campo-largo"><dt>Scadenza attuale</dt><dd>@Data(c.ScadenzaIl)</dd></div>
+                        <div class="campo-largo"><dt>Rinnovo</dt><dd>@(c.RinnovoTacito ? $"Tacito ogni {c.MesiRinnovo} mesi" : c.Ricorrente ? "Ricorrente" : "Non previsto")</dd></div>
+                    </dl>
+                </section>
             </div>
-        </section>
-    }
+            <div class="col-lg-5">
+                <section class="card radius-15 p-3 p-md-4 mb-0 h-100 sezione-profilo" aria-labelledby="titoloNote">
+                    <h2 class="titolo-sezione-profilo" id="titoloNote">Note contrattuali</h2>
+                    @if (c.Termini is { } termini) { <p class="text-pre-wrap mb-0">@termini</p> }
+                    else { <p class="non-inserito mb-0">Nessuna nota contrattuale aggiuntiva.</p> }
+                </section>
+            </div>
+        </div>
 
-    <section class="card radius-15 p-3 p-md-4">
-        <h2 class="h6 mb-1">Condizioni economiche</h2>
-        <p class="small text-body-secondary mb-3">Retrocessioni previste per prodotto, fatturazione e tipo di cliente.</p>
-        @if (r is null) { <p class="small text-body-secondary mb-0">Nessuna regola economica associata.</p> }
-        else if (r.Tipo != TipoCalcolo.PerProdotto)
+        @if (c.StoricoRinnovi.Count > 0)
         {
-            <p class="mb-0"><strong>@r.Nome</strong>: @(r.Tipo == TipoCalcolo.Fisso ? $"{r.Importo?.ToString("C", it)} per vendita" : $"{r.Percentuale?.ToString("0.##", it)}% sul valore della vendita (senza IVA e spedizione)")
-                · @(r.ValeAncheRinnovi ? $"anche sui rinnovi{(r.ValoreRinnovo is { } vr ? $" ({(r.Tipo == TipoCalcolo.Fisso ? vr.ToString("C", it) : $"{vr.ToString("0.##", it)}%")})" : "")}" : "non sui rinnovi")</p>
-        }
-        else
-        {
-            var righe = r.Righe.Where(x => new[] { x.Importi.Lead, x.Importi.Diretto, x.Importi.ReteLead, x.Importi.ReteDiretto }
-                .Concat(r.ValeAncheRinnovi ? [x.Importi.RinnovoLead, x.Importi.RinnovoDiretto, x.Importi.RinnovoReteLead, x.Importi.RinnovoReteDiretto] : []).Any(v => v > 0)).ToList();
-            if (righe.Count == 0) { <p class="small text-body-secondary mb-0">Nessuna retrocessione economica prevista dal contratto.</p> }
-            <div class="d-grid gap-3">
-                @foreach (var riga in righe)
-                {
-                    var i = riga.Importi;
-                    IEnumerable<(string Etichetta, decimal Mesi)> varianti = riga.Fatturazione == Fatturazione.Automatica && riga.VariantiFatturazione.Count > 0
-                        ? riga.VariantiFatturazione.Select(v => (v.Etichetta, v.Mesi)) : [(riga.NomeVariante.Length > 0 ? riga.NomeVariante : "Tariffa prevista", 12m)];
-                    <article class="border rounded p-3">
-                        <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
-                            <div><h3 class="h6 mb-0">@riga.NomeProdotto</h3>@if (riga.NomeVariante.Length > 0) { <div class="small text-body-secondary">@riga.NomeVariante</div> }</div>
-                            <span class="badge bg-light text-dark border">@(riga.Modo == ModoValore.Percentuale ? "Percentuale sul prodotto" : riga.Fatturazione == Fatturazione.Automatica ? "Calcolo per fatturazione" : "Importo fisso")</span>
-                        </div>
-                        <div class="row g-2">
-                            @foreach (var (etichetta, mesi) in varianti)
+            <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloRinnovi">
+                <h2 class="titolo-sezione-profilo" id="titoloRinnovi">Storico dei rinnovi</h2>
+                <div class="table-responsive table-actions-responsive">
+                    <table class="table mb-0 align-middle">
+                        <thead><tr><th scope="col">Rinnovato il</th><th scope="col">Scadenza precedente</th><th scope="col">Nuova scadenza</th><th scope="col">Modalità</th></tr></thead>
+                        <tbody>
+                            @foreach (var x in c.StoricoRinnovi.OrderByDescending(x => x.RinnovatoIl))
                             {
-                                <div class="col-md-6 col-xl-4">
-                                    <div class="bg-body-tertiary rounded p-2 small h-100">
-                                        <strong>@etichetta</strong>@if (riga.Fatturazione == Fatturazione.Automatica) { <span class="text-body-secondary"> · @Periodicita(mesi)</span> }
+                                <tr>
+                                    <td data-label="Rinnovato il">@Data(x.RinnovatoIl)</td>
+                                    <td data-label="Scadenza precedente">@Data(x.ScadenzaPrecedente)</td>
+                                    <td data-label="Nuova scadenza">@Data(x.NuovaScadenza)</td>
+                                    <td data-label="Modalità">@(x.Origine == OrigineRinnovo.Automatico ? "Tacito" : "Manuale")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        }
+
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloCondizioni">
+            <h2 class="titolo-sezione-profilo" id="titoloCondizioni">Condizioni economiche</h2>
+            <p class="descrizione-sezione">Retrocessioni previste per prodotto, fatturazione e tipo di cliente.</p>
+            @if (r is null) { <p class="non-inserito mb-0">Nessuna regola economica associata.</p> }
+            else if (r.Tipo != TipoCalcolo.PerProdotto)
+            {
+                <p class="mb-0"><strong>@r.Nome</strong>: @(r.Tipo == TipoCalcolo.Fisso ? $"{r.Importo?.ToString("C", it)} per vendita" : $"{r.Percentuale?.ToString("0.##", it)}% sul valore della vendita (senza IVA e spedizione)")
+                    · @(r.ValeAncheRinnovi ? $"anche sui rinnovi{(r.ValoreRinnovo is { } vr ? $" ({(r.Tipo == TipoCalcolo.Fisso ? vr.ToString("C", it) : $"{vr.ToString("0.##", it)}%")})" : "")}" : "non sui rinnovi")</p>
+            }
+            else
+            {
+                var righe = r.Righe.Where(x => new[] { x.Importi.Lead, x.Importi.Diretto, x.Importi.ReteLead, x.Importi.ReteDiretto }
+                    .Concat(r.ValeAncheRinnovi ? [x.Importi.RinnovoLead, x.Importi.RinnovoDiretto, x.Importi.RinnovoReteLead, x.Importi.RinnovoReteDiretto] : []).Any(v => v > 0)).ToList();
+                if (righe.Count == 0) { <p class="non-inserito mb-0">Nessuna retrocessione economica prevista dal contratto.</p> }
+                <div class="condizioni-prodotti">
+                    @foreach (var riga in righe)
+                    {
+                        var i = riga.Importi;
+                        IEnumerable<(string Etichetta, decimal Mesi)> varianti = riga.Fatturazione == Fatturazione.Automatica && riga.VariantiFatturazione.Count > 0
+                            ? riga.VariantiFatturazione.Select(v => (v.Etichetta, v.Mesi)) : [(riga.NomeVariante.Length > 0 ? riga.NomeVariante : "Tariffa prevista", 12m)];
+                        <article class="condizione-prodotto">
+                            <div class="intestazione-condizione">
+                                <div><h3>@riga.NomeProdotto</h3>@if (riga.NomeVariante.Length > 0) { <div class="sotto-nome">@riga.NomeVariante</div> }</div>
+                                <span class="etichetta-neutra">@(riga.Modo == ModoValore.Percentuale ? "Percentuale sul prodotto" : riga.Fatturazione == Fatturazione.Automatica ? "Calcolo per fatturazione" : "Importo fisso")</span>
+                            </div>
+                            <div class="importi-varianti">
+                                @foreach (var (etichetta, mesi) in varianti)
+                                {
+                                    <div class="importi-variante">
+                                        <span class="nome-variante">@etichetta</span>@if (riga.Fatturazione == Fatturazione.Automatica) { <span class="periodicita"> · @Periodicita(mesi)</span> }
                                         @if (i.Lead > 0 || i.Diretto > 0)
                                         {
-                                            <div class="mt-1 text-body-secondary">Prima vendita</div>
+                                            <div class="gruppo-importi">Prima vendita</div>
                                             @if (i.Lead > 0) { <div>Lead segnalato: <strong>@Importo(riga, i.Lead, mesi)</strong></div> }
                                             @if (i.Diretto > 0) { <div>Cliente diretto: <strong>@Importo(riga, i.Diretto, mesi)</strong></div> }
                                         }
                                         @if (r.ValeAncheRinnovi && (i.RinnovoLead > 0 || i.RinnovoDiretto > 0))
                                         {
-                                            <div class="mt-1 text-body-secondary">Rinnovo</div>
+                                            <div class="gruppo-importi">Rinnovo</div>
                                             @if (i.RinnovoLead > 0) { <div>Lead segnalato: <strong>@Importo(riga, i.RinnovoLead, mesi)</strong></div> }
                                             @if (i.RinnovoDiretto > 0) { <div>Cliente diretto: <strong>@Importo(riga, i.RinnovoDiretto, mesi)</strong></div> }
                                         }
                                         @if (i.ReteLead > 0 || i.ReteDiretto > 0 || (r.ValeAncheRinnovi && (i.RinnovoReteLead > 0 || i.RinnovoReteDiretto > 0)))
                                         {
-                                            <div class="mt-1 text-body-secondary">Dalla rete</div>
+                                            <div class="gruppo-importi">Dalla rete</div>
                                             @if (i.ReteLead > 0) { <div>Lead della rete: <strong>@Importo(riga, i.ReteLead, mesi)</strong></div> }
                                             @if (i.ReteDiretto > 0) { <div>Cliente della rete: <strong>@Importo(riga, i.ReteDiretto, mesi)</strong></div> }
                                             @if (r.ValeAncheRinnovi && i.RinnovoReteLead > 0) { <div>Rinnovo lead: <strong>@Importo(riga, i.RinnovoReteLead, mesi)</strong></div> }
                                             @if (r.ValeAncheRinnovi && i.RinnovoReteDiretto > 0) { <div>Rinnovo cliente: <strong>@Importo(riga, i.RinnovoReteDiretto, mesi)</strong></div> }
                                         }
                                     </div>
-                                </div>
-                            }
-                        </div>
-                    </article>
-                }
-            </div>
-        }
-    </section>
+                                }
+                            </div>
+                        </article>
+                    }
+                </div>
+            }
+        </section>
+    </div>
 }

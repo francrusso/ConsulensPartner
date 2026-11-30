@@ -3,10 +3,18 @@
 @{
     ViewData["Title"] = "Segnalazioni";
     string? Pagina(int n) => Url.Action("Index", new { q = Model.Ricerca, stato = Model.Stato, collaboratoreId = Model.CollaboratoreId, pagina = n });
+    // Colore della pillola dello stato commerciale.
+    static string ClasseStato(StatoLead s) => s switch
+    {
+        StatoLead.Ricevuta => "stato-attesa",
+        StatoLead.Acquisita => "stato-attivo",
+        StatoLead.NonAcquisita => "stato-spento",
+        _ => "stato-info",
+    };
 }
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Segnalazioni</h1>
-    <span class="small text-body-secondary">@Model.Totale @(Model.Totale == 1 ? "segnalazione" : "segnalazioni")</span>
+    <span class="etichetta">@Model.Totale @(Model.Totale == 1 ? "segnalazione" : "segnalazioni")</span>
 </div>
 
 <section class="customer-directory">
@@ -37,7 +45,7 @@
     </form>
     <partial name="_ChipRicerca" />
 
-    <div class="card radius-15 table-responsive p-1 customer-results">
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
         <table class="table mb-0 align-middle">
             <thead>
                 <tr>
@@ -58,20 +66,20 @@
                 @foreach (var r in Model.Righe)
                 {
                     var s = r.Segnalazione;
-                    <tr>
+                    <tr class="customer-result-row">
                         <td data-label="Data" class="text-nowrap">@s.CreatoIl.ToLocalTime().ToString("dd/MM/yyyy")</td>
-                        <td data-label="Contatto"><a asp-action="Dettaglio" asp-route-id="@s.Id">@s.Nome @s.Cognome</a><div class="small text-body-secondary">@s.Email</div></td>
+                        <td data-label="Contatto"><a class="customer-name" asp-action="Dettaglio" asp-route-id="@s.Id"><i class="ri-user-shared-line" aria-hidden="true"></i><span>@s.Nome @s.Cognome</span></a><div class="small text-body-secondary">@s.Email</div></td>
                         <td data-label="Azienda">@(s.Azienda ?? "—")</td>
                         <td data-label="Servizio">@s.Servizio</td>
                         <td data-label="Segnalato da">@r.Collaboratore</td>
-                        <td data-label="Stato"><span class="badge bg-light text-dark border">@s.Stato.Nome()</span></td>
+                        <td data-label="Stato"><span class="badge-stato @ClasseStato(s.Stato)"><span class="pallino-stato" aria-hidden="true"></span>@s.Stato.Nome()</span></td>
                         <td data-label="ActiveCampaign">
                             @switch (s.StatoInvio)
                             {
-                                case StatoInvioLead.Inviato: <span class="badge bg-success">Inviato</span> break;
-                                case StatoInvioLead.NonRiuscito: <span class="badge bg-danger">Non riuscito</span> break;
-                                case StatoInvioLead.InAttesa: <span class="badge bg-warning text-dark">In attesa</span> break;
-                                default: <span class="text-body-secondary">—</span> break;
+                                case StatoInvioLead.Inviato: <span class="badge-stato stato-attivo"><span class="pallino-stato" aria-hidden="true"></span>Inviato</span> break;
+                                case StatoInvioLead.NonRiuscito: <span class="badge-stato stato-errore"><span class="pallino-stato" aria-hidden="true"></span>Non riuscito</span> break;
+                                case StatoInvioLead.InAttesa: <span class="badge-stato stato-attesa"><span class="pallino-stato" aria-hidden="true"></span>In attesa</span> break;
+                                default: <span class="non-inserito">—</span> break;
                             }
                         </td>
                     </tr>

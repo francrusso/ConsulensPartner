@@ -7,113 +7,144 @@
     var f = Model.Form;
     ViewData["Title"] = nuova ? "Nuova commissione" : "Commissione";
     ViewData["Percorso"] = new List<(string, string?)> { ("Commissioni", Url.Action("Index")) };
+    var eliminabile = k is not null && k.EliminataIl is null && k.Stato != StatoCommissione.Pagata;
+    var beneficiario = k is null ? null : Model.Collaboratori.FirstOrDefault(c => c.Id == k.BeneficiarioId).Nome;
 }
-<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
+@*
+    Struttura come la scheda del collaboratore: intestazione con importo, stato e azioni; campi in sezioni con titolo;
+    sotto, il dettaglio del calcolo.
+*@
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
-    @if (k is not null)
-    {
-        <partial name="_StatoCommissione" model="k" />
-        <span class="badge bg-light text-dark border">@k.Tipo.Nome()@(k.Manuale ? " · manuale" : " · automatica")</span>
-    }
 </div>
 
-<div class="row g-3">
-    <div class="col-xl-8">
-        <form asp-action="@(nuova ? "Nuova" : "Modifica")" asp-route-id="@k?.Id" method="post" class="card radius-15 p-3 p-md-4" novalidate>
-            <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
-            @if (k is { Manuale: false })
-            {
-                <div class="alert alert-info small">È una commissione automatica: salvandola diventa manuale e i ricalcoli non la cambieranno più.</div>
-            }
+<div class="scheda-profilo">
+    @if (k is not null)
+    {
+        <div class="card radius-15 p-3 p-md-4 mb-3">
+            <div class="intestazione-scheda">
+                <div class="identita">
+                    <span class="icona-scheda" aria-hidden="true"><i class="ri-money-euro-circle-line"></i></span>
+                    <div>
+                        <h2 class="nome-profilo">
+                            @k.Importo.ToString("N2") @k.Valuta
+                            <partial name="_StatoCommissione" model="k" />
+                        </h2>
+                        <div class="sotto-nome">@k.Tipo.Nome()@(k.Manuale ? " · manuale" : " · automatica")@(beneficiario is not null ? $" · {beneficiario}" : "")</div>
+                    </div>
+                </div>
+                @if (eliminabile)
+                {
+                    <div class="azioni-scheda">
+                        <form asp-action="Elimina" asp-route-id="@k.Id" method="post" onsubmit="return confirm('Eliminare la commissione? Resta nello storico come annullata.');">
+                            <button type="submit" class="btn btn-outline-danger btn-sm">Elimina <i class="ri-delete-bin-line" aria-hidden="true"></i></button>
+                        </form>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <form asp-action="@(nuova ? "Nuova" : "Modifica")" asp-route-id="@k?.Id" method="post" novalidate>
+        <div asp-validation-summary="All" class="alert alert-danger radius-15" role="alert"></div>
+        @if (k is { Manuale: false })
+        {
+            <div class="alert alert-info radius-15">È una commissione automatica: salvandola diventa manuale e i ricalcoli non la cambieranno più.</div>
+        }
+
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloCommissione">
+            <h2 class="titolo-sezione-profilo" id="titoloCommissione">Commissione</h2>
             @if (Model.Vendita is { } v)
             {
-                <p class="small mb-3">Vendita: <a asp-controller="Vendite" asp-action="Dettaglio" asp-route-id="@v.Id">@v.Piattaforma.Nome() @v.IdEsterno</a> del @v.DataCompetenza.ToLocalTime().ToString("dd/MM/yyyy") · @v.Totale.ToString("N2") @v.Valuta</p>
+                <p class="descrizione-sezione">Vendita: <a asp-controller="Vendite" asp-action="Dettaglio" asp-route-id="@v.Id">@v.Piattaforma.Nome() @v.IdEsterno</a> del @v.DataCompetenza.ToLocalTime().ToString("dd/MM/yyyy") · @v.Totale.ToString("N2") @v.Valuta</p>
                 <input type="hidden" name="VenditaId" value="@v.Id" />
             }
             else if (nuova)
             {
-                <p class="small text-body-secondary mb-3">Senza vendita: un bonus, una correzione o una rettifica (con importo negativo).</p>
+                <p class="descrizione-sezione">Senza vendita: un bonus, una correzione o una rettifica (con importo negativo).</p>
             }
             @if (Model.Originale is { } o)
             {
-                <p class="small mb-3">Rettifica della commissione pagata di @o.Importo.ToString("N2") @o.Valuta (<a asp-action="Modifica" asp-route-id="@o.Id">apri</a>).</p>
+                <p class="descrizione-sezione">Rettifica della commissione pagata di @o.Importo.ToString("N2") @o.Valuta (<a asp-action="Modifica" asp-route-id="@o.Id">apri</a>).</p>
             }
-            <div class="row g-3">
-                <div class="col-md-6">
+            <div class="campi-profilo">
+                <div class="campo-largo">
                     <label for="BeneficiarioId" class="form-label">Beneficiario</label>
                     <select id="BeneficiarioId" name="BeneficiarioId" class="form-select" required>
                         <option value="">Scegli…</option>
                         @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@(f.BeneficiarioId == id)">@nome</option> }
                     </select>
                 </div>
-                <div class="col-md-6">
+                <div class="campo-largo">
                     <label for="RegolaEconomicaId" class="form-label">Regola economica (facoltativa)</label>
                     <select id="RegolaEconomicaId" name="RegolaEconomicaId" class="form-select">
                         <option value="">Nessuna</option>
                         @foreach (var (id, nome) in Model.Regole) { <option value="@id" selected="@(f.RegolaEconomicaId == id)">@nome</option> }
                     </select>
                 </div>
-                <div class="col-md-4">
+                <div>
                     <label for="Importo" class="form-label">Importo</label>
-                    <input id="Importo" name="Importo" type="number" step="0.01" value="@f.Importo?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" required />
-                    <p class="small text-body-secondary mt-1 mb-0">Negativo per una rettifica.</p>
+                    <input id="Importo" name="Importo" type="number" step="0.01" value="@f.Importo?.ToString(System.Globalization.CultureInfo.InvariantCulture)" class="form-control" required aria-describedby="notaImporto" />
+                    <div class="form-text" id="notaImporto">Negativo per una rettifica.</div>
                 </div>
-                <div class="col-md-2">
+                <div>
                     <label for="Valuta" class="form-label">Valuta</label>
                     <input id="Valuta" name="Valuta" value="@f.Valuta" maxlength="3" class="form-control text-uppercase" />
                 </div>
-                <div class="col-md-6">
+                <div class="campo-largo">
                     <label for="Stato" class="form-label">Stato</label>
                     <select id="Stato" name="Stato" class="form-select">
                         @foreach (var s in Enum.GetValues<StatoCommissione>()) { <option value="@s" selected="@(f.Stato == s)">@s.Nome()</option> }
                     </select>
                 </div>
-                <div class="col-12">
+                <div class="campo-intero">
                     <label for="Motivo" class="form-label">Motivo</label>
                     <textarea id="Motivo" name="Motivo" rows="2" maxlength="2000" class="form-control">@f.Motivo</textarea>
                 </div>
-                <div class="col-md-4" data-pagata>
+                <div data-pagata>
                     <label for="PagataIl" class="form-label">Pagata il</label>
                     <input id="PagataIl" name="PagataIl" type="date" value="@f.PagataIl?.ToString("yyyy-MM-dd")" class="form-control" />
                 </div>
-                <div class="col-md-4" data-pagata>
+                <div class="campo-largo" data-pagata>
                     <label for="RiferimentoPagamento" class="form-label">Riferimento del pagamento</label>
                     <input id="RiferimentoPagamento" name="RiferimentoPagamento" value="@f.RiferimentoPagamento" maxlength="180" class="form-control" />
                 </div>
-                <div class="col-md-4" data-pagata>
+                <div data-pagata>
                     <label for="NotePagamento" class="form-label">Note</label>
                     <input id="NotePagamento" name="NotePagamento" value="@f.NotePagamento" maxlength="1000" class="form-control" />
                 </div>
             </div>
-            <div class="d-flex justify-content-end gap-2 mt-4">
-                <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
-                <button type="submit" class="btn btn-primary">Salva</button>
-            </div>
-        </form>
-    </div>
+            @if (eliminabile)
+            {
+                <div class="form-text mt-3">Una commissione pagata non si elimina: si registra una rettifica con importo negativo.</div>
+            }
+        </section>
 
-    @if (k is not null)
-    {
-        <div class="col-xl-4 d-grid gap-3 align-content-start">
-            @if (k.Dettaglio is { } d)
-            {
-                <section class="card radius-15 p-3 p-md-4 small">
-                    <h2 class="h6 mb-2">Calcolo</h2>
-                    <div>@(d.NomeRegola ?? "—") · @d.Fase.Nome()@(d.Origine is { } or ? $" · {or.Nome()}" : "")</div>
-                    @if (d.ImportoOriginale is { } io) { <div>Importo calcolato: @io.ToString("N2")@(d.QuotaRimborsata is { } q ? $" · rimborsato {q * 100:0.#}%" : "")</div> }
-                    @foreach (var r in d.Righe) { <div class="text-body-secondary">@r.Prodotto: @r.Quantita × @r.ImportoUnitario.ToString("N2") · @r.Fase.Nome()</div> }
-                </section>
-            }
-            @if (k.EliminataIl is null && k.Stato != StatoCommissione.Pagata)
-            {
-                <section class="card radius-15 p-3 p-md-4">
-                    <form asp-action="Elimina" asp-route-id="@k.Id" method="post" onsubmit="return confirm('Eliminare la commissione? Resta nello storico come annullata.');">
-                        <button type="submit" class="btn btn-outline-danger">Elimina</button>
-                    </form>
-                    <p class="small text-body-secondary mt-2 mb-0">Una commissione pagata non si elimina: si registra una rettifica con importo negativo.</p>
-                </section>
-            }
+        <div class="azioni-modulo mb-4">
+            <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+            <button type="submit" class="btn btn-primary">Salva</button>
         </div>
+    </form>
+
+    @if (k?.Dettaglio is { } d)
+    {
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloCalcolo">
+            <h2 class="titolo-sezione-profilo" id="titoloCalcolo">Calcolo</h2>
+            <dl class="valori-profilo">
+                <div class="campo-largo"><dt>Regola</dt><dd>@(d.NomeRegola ?? "—") · @d.Fase.Nome()@(d.Origine is { } or ? $" · {or.Nome()}" : "")</dd></div>
+                @if (d.ImportoOriginale is { } io)
+                {
+                    <div class="campo-largo"><dt>Importo calcolato</dt><dd>@io.ToString("N2")@(d.QuotaRimborsata is { } q ? $" · rimborsato {q * 100:0.#}%" : "")</dd></div>
+                }
+                @if (d.Righe.Count > 0)
+                {
+                    <div class="campo-intero">
+                        <dt>Righe</dt>
+                        <dd>@foreach (var r in d.Righe) { <div>@r.Prodotto: @r.Quantita × @r.ImportoUnitario.ToString("N2") · @r.Fase.Nome()</div> }</dd>
+                    </div>
+                }
+            </dl>
+        </section>
     }
 </div>
 

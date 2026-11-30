@@ -30,7 +30,7 @@
     </form>
     <partial name="_ChipRicerca" />
 
-    <div class="card radius-15 table-responsive p-1 customer-results">
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
         <table class="table mb-0 align-middle">
             <thead>
                 <tr>
@@ -49,16 +49,16 @@
                 }
                 @foreach (var m in Model)
                 {
-                    <tr>
-                        <td data-label="Titolo"><a asp-action="Modifica" asp-route-id="@m.Id">@m.Titolo</a></td>
+                    <tr class="customer-result-row">
+                        <td data-label="Titolo"><a class="customer-name" asp-action="Modifica" asp-route-id="@m.Id"><i class="@(m.File is null ? "ri-links-line" : "ri-file-line")" aria-hidden="true"></i><span>@m.Titolo</span></a></td>
                         <td data-label="Categoria">@m.Categoria</td>
                         <td data-label="Formato">
-                            @if (m.File is { } f) { <a asp-controller="Documenti" asp-action="Materiale" asp-route-id="@m.Id">@System.IO.Path.GetExtension(f.NomeOriginale).TrimStart('.').ToUpperInvariant()</a> <span class="small text-body-secondary">@Dimensione(f.Dimensione)</span> }
+                            @if (m.File is { } f) { <a asp-controller="Documenti" asp-action="Materiale" asp-route-id="@m.Id">@System.IO.Path.GetExtension(f.NomeOriginale).TrimStart('.').ToUpperInvariant()</a> <span class="etichetta">@Dimensione(f.Dimensione)</span> }
                             else { <a href="@m.LinkEsterno" target="_blank" rel="noopener noreferrer">Link</a> }
                         </td>
-                        <td data-label="Versione">@(m.Versione ?? "—")</td>
+                        <td data-label="Versione">@if (m.Versione is { } versione) { @versione } else { <span class="non-inserito">—</span> }</td>
                         <td data-label="Visibilità">@m.Visibilita.Nome()@(m.Visibilita == VisibilitaMateriale.Selezionati ? $" ({m.Destinatari.Count})" : "")</td>
-                        <td data-label="Stato">@if (m.Attivo) { <span class="badge bg-success">Visibile</span> } else { <span class="badge bg-secondary">Nascosto</span> }</td>
+                        <td data-label="Stato">@if (m.Attivo) { <span class="badge-stato stato-attivo"><span class="pallino-stato" aria-hidden="true"></span>Visibile</span> } else { <span class="badge-stato stato-spento"><span class="pallino-stato" aria-hidden="true"></span>Nascosto</span> }</td>
                     </tr>
                 }
             </tbody>

@@ -6,35 +6,35 @@
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Campagne Revolut</h1>
     <div class="d-flex flex-wrap gap-2">
-        <a asp-action="Nuova" class="btn btn-primary btn-sm"><i class="ri-add-line" aria-hidden="true"></i> Nuova campagna</a>
+        <a asp-action="Nuova" class="btn btn-primary btn-sm">Nuova campagna <i class="ri-add-line" aria-hidden="true"></i></a>
     </div>
 </div>
 
 @if (Model.ScriptQuestionario is { } script)
 {
-    <section class="card radius-15 p-3 p-md-4 mb-3">
-        <h2 class="h6 mb-1">Questionario della landing</h2>
-        <p class="small text-body-secondary mb-2">
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloQuestionario">
+        <h2 class="titolo-sezione-profilo" id="titoloQuestionario">Questionario della landing</h2>
+        <p class="descrizione-sezione">
             Incolla questa riga in un widget HTML di Elementor nella landing Revolut, al posto del vecchio questionario: il cliente
             risponde, il portale verifica il codice e lo script porta al checkout con la prova a 0 €. In <code>data-assistenza</code>
             va la pagina di contatto per chi non sa che regime scegliere.
         </p>
         <div class="d-flex gap-2 align-items-start">
-            <code class="small d-block flex-grow-1 text-break">@script</code>
-            <button type="button" class="btn btn-outline-primary btn-sm" data-copia="@script" title="Copia"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button>
+            <span class="valore-tecnico d-block flex-grow-1" aria-describedby="notaOrigini">@script</span>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-copia="@script" title="Copia">Copia <i class="ri-file-copy-line" aria-hidden="true"></i></button>
         </div>
-        <p class="small text-body-secondary mb-0 mt-2">
+        <div class="form-text" id="notaOrigini">
             Funziona solo nelle pagine di: @(Model.OriginiQuestionario.Count > 0 ? string.Join(", ", Model.OriginiQuestionario) : "nessun sito")
             (<code>Questionario:Origini</code>; se manca, il sito del negozio).
-        </p>
+        </div>
     </section>
 }
 
 <section class="customer-directory">
-    <div class="d-flex justify-content-end mb-2">
-        <a asp-action="Index" asp-route-eliminate="@(!Model.Eliminate)" class="small">@(Model.Eliminate ? "Nascondi le eliminate" : "Mostra anche le eliminate")</a>
+    <div class="d-flex justify-content-end mb-3">
+        <a asp-action="Index" asp-route-eliminate="@(!Model.Eliminate)" class="btn btn-outline-secondary btn-sm">@(Model.Eliminate ? "Nascondi le eliminate" : "Mostra anche le eliminate")</a>
     </div>
-    <div class="card radius-15 table-responsive p-1 customer-results">
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
         <table class="table mb-0 align-middle">
             <thead>
                 <tr>
@@ -44,22 +44,30 @@
                     <th scope="col" class="text-end">Codici</th>
                     <th scope="col" class="text-end">Usati</th>
                     <th scope="col">Stato</th>
+                    <th scope="col" class="text-end">Azioni</th>
                 </tr>
             </thead>
             <tbody>
                 @if (Model.Righe.Count == 0)
                 {
-                    <tr><td colspan="6" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-ticket-2-line"></i></span><div>Nessuna campagna: crea la prima campagna Revolut</div></td></tr>
+                    <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-ticket-2-line"></i></span><div>Nessuna campagna: crea la prima campagna Revolut</div></td></tr>
                 }
                 @foreach (var r in Model.Righe)
                 {
-                    <tr>
-                        <td data-label="Campagna"><a asp-action="Dettaglio" asp-route-id="@r.Campagna.Id" class="fw-semibold">@r.Campagna.Nome</a></td>
+                    var stato = r.Campagna.Eliminato ? "stato-errore" : r.Campagna.Utilizzabile ? "stato-attivo" : "stato-spento";
+                    <tr class="customer-result-row">
+                        <td data-label="Campagna"><a class="customer-name" asp-action="Dettaglio" asp-route-id="@r.Campagna.Id"><i class="ri-ticket-2-line" aria-hidden="true"></i><span>@r.Campagna.Nome</span></a></td>
                         <td data-label="Partner">@r.Partner</td>
                         <td data-label="Lotti" class="text-end">@r.Lotti</td>
                         <td data-label="Codici" class="text-end">@r.Codici.ToString("N0")</td>
                         <td data-label="Usati" class="text-end">@r.Usati.ToString("N0")</td>
-                        <td data-label="Stato"><span class="badge @(r.Campagna.Utilizzabile ? "bg-success" : "bg-secondary")">@r.Campagna.StatoElemento()</span></td>
+                        <td data-label="Stato"><span class="badge-stato @stato"><span class="pallino-stato" aria-hidden="true"></span>@r.Campagna.StatoElemento()</span></td>
+                        <td data-label="Azioni">
+                            <div class="customer-actions">
+                                <a asp-action="Dettaglio" asp-route-id="@r.Campagna.Id" aria-label="Apri la campagna @r.Campagna.Nome" title="Apri la campagna"><i class="ri-eye-line" aria-hidden="true"></i></a>
+                                <a asp-action="Codici" asp-route-id="@r.Campagna.Id" aria-label="Prove e acquisti di @r.Campagna.Nome" title="Prove e acquisti"><i class="ri-list-check-2" aria-hidden="true"></i></a>
+                            </div>
+                        </td>
                     </tr>
                 }
             </tbody>

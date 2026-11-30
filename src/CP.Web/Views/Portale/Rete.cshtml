@@ -6,35 +6,50 @@
     string? Pagina(int n) => Url.Action("Rete", new { collaboratore = Model.Anteprima, pagina = n });
     string Euro(decimal v) => v.ToString("C", System.Globalization.CultureInfo.GetCultureInfo("it-IT"));
 }
-<partial name="_NavPortale" model="Model.Portale" />
-<div class="mb-3">
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">La tua rete</h1>
-    <p class="small text-body-secondary mb-0">Risultati approvati generati dai collaboratori collegati al tuo profilo.</p>
+</div>
+<partial name="_NavPortale" model="Model.Portale" />
+
+<div class="indicatori mb-3">
+    <div class="indicatore">
+        <div class="etichetta">Collaboratori nella rete</div>
+        <div class="valore">@Model.Rete.Count</div>
+        <div class="nota">@Model.Rete.Count(x => x.Attivo) attivi</div>
+    </div>
+    <div class="indicatore">
+        <div class="etichetta">Conversioni approvate</div>
+        <div class="valore">@Model.Conversioni</div>
+        <div class="nota">Ordini con retrocessione</div>
+    </div>
+    <div class="indicatore">
+        <div class="etichetta">Guadagno dalla rete</div>
+        <div class="valore">@Euro(Model.Riepilogo.Totale)</div>
+        <div class="nota">@Euro(Model.Riepilogo.Pagato) già liquidati</div>
+    </div>
 </div>
 
-<div class="row g-3 mb-3">
-    <div class="col-md-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">Collaboratori nella rete</div><strong class="fs-5">@Model.Rete.Count</strong><div class="small text-body-secondary">@Model.Rete.Count(x => x.Attivo) attivi</div></section></div>
-    <div class="col-md-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">Conversioni approvate</div><strong class="fs-5">@Model.Conversioni</strong><div class="small text-body-secondary">Ordini con retrocessione</div></section></div>
-    <div class="col-md-4"><section class="card radius-15 p-3 h-100"><div class="small text-body-secondary">Guadagno dalla rete</div><strong class="fs-5">@Euro(Model.Riepilogo.Totale)</strong><div class="small text-body-secondary">@Euro(Model.Riepilogo.Pagato) già liquidati</div></section></div>
-</div>
-
-<section class="card radius-15 p-3 p-md-4 mb-3">
-    <h2 class="h6 mb-1">Guadagni per collaboratore</h2>
-    <div class="table-responsive">
-        <table class="table table-sm mb-0 align-middle small">
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloGuadagni">
+    <h2 class="titolo-sezione-profilo" id="titoloGuadagni">Guadagni per collaboratore</h2>
+    <p class="descrizione-sezione">Risultati approvati generati dai collaboratori collegati al tuo profilo.</p>
+    <div class="table-responsive table-actions-responsive">
+        <table class="table mb-0 align-middle">
             <thead><tr><th scope="col">Collaboratore</th><th scope="col">Ruolo</th><th scope="col">Codici</th><th scope="col">Stato</th><th scope="col" class="text-end">Conversioni</th><th scope="col" class="text-end">Valore generato</th><th scope="col" class="text-end">Guadagno rete</th></tr></thead>
             <tbody>
-                @if (Model.Rete.Count == 0) { <tr><td colspan="7" class="text-body-secondary">Nessun collaboratore nella tua rete.</td></tr> }
+                @if (Model.Rete.Count == 0)
+                {
+                    <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-team-line"></i></span><div>Nessun collaboratore nella tua rete.</div></td></tr>
+                }
                 @foreach (var r in Model.Rete)
                 {
                     <tr>
-                        <td><strong>@r.Nome</strong></td>
-                        <td>@r.Tipo.Nome()</td>
-                        <td>@(r.Codici.Count == 0 ? "—" : string.Join(", ", r.Codici))</td>
-                        <td>@(r.Attivo ? "Attivo" : "Sospeso")</td>
-                        <td class="text-end">@r.Conversioni</td>
-                        <td class="text-end">@Euro(r.Generato)</td>
-                        <td class="text-end">@Euro(r.Guadagno)</td>
+                        <td data-label="Collaboratore"><span class="customer-name"><i class="ri-user-line" aria-hidden="true"></i><span>@r.Nome</span></span></td>
+                        <td data-label="Ruolo">@r.Tipo.Nome()</td>
+                        <td data-label="Codici">@(r.Codici.Count == 0 ? "—" : string.Join(", ", r.Codici))</td>
+                        <td data-label="Stato"><span class="badge-stato @(r.Attivo ? "stato-attivo" : "stato-spento")"><span class="pallino-stato" aria-hidden="true"></span>@(r.Attivo ? "Attivo" : "Sospeso")</span></td>
+                        <td data-label="Conversioni" class="text-end">@r.Conversioni</td>
+                        <td data-label="Valore generato" class="text-end">@Euro(r.Generato)</td>
+                        <td data-label="Guadagno rete" class="text-end">@Euro(r.Guadagno)</td>
                     </tr>
                 }
             </tbody>
@@ -44,24 +59,25 @@
 
 @if (Model.Movimenti.Count > 0)
 {
-    <section class="card radius-15 p-3 p-md-4">
-        <h2 class="h6 mb-1">Movimenti della rete</h2>
-        <p class="small text-body-secondary mb-2">Retrocessioni di rete approvate da Consulens.</p>
-        <div class="table-responsive">
-            <table class="table table-sm mb-0 align-middle small">
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloMovimenti">
+        <h2 class="titolo-sezione-profilo" id="titoloMovimenti">Movimenti della rete</h2>
+        <p class="descrizione-sezione">Retrocessioni di rete approvate da Consulens.</p>
+        <div class="table-responsive table-actions-responsive">
+            <table class="table mb-0 align-middle">
                 <thead><tr><th scope="col">Data</th><th scope="col">Collaboratore</th><th scope="col">Codice</th><th scope="col">Ordine</th><th scope="col">Tipo</th><th scope="col" class="text-end">Guadagno</th><th scope="col">Stato</th></tr></thead>
                 <tbody>
                     @foreach (var m in Model.Movimenti)
                     {
                         var k = m.Commissione;
+                        var pagata = k.Stato == StatoCommissione.Pagata;
                         <tr>
-                            <td>@((m.Vendita?.DataCompetenza ?? k.CreatoIl).ToLocalTime().ToString("dd/MM/yyyy"))</td>
-                            <td>@(m.Fonte ?? "—")</td>
-                            <td>@(m.Codice ?? "—")</td>
-                            <td>@(m.Vendita is { } v ? $"#{v.IdEsterno}" : "—")</td>
-                            <td>@(k.Dettaglio?.Fase.Nome() ?? "—")</td>
-                            <td class="text-end">@Euro(k.Importo)</td>
-                            <td><span class="badge @(k.Stato == StatoCommissione.Pagata ? "bg-success" : "bg-primary")">@(k.Stato == StatoCommissione.Pagata ? "Pagata" : "Da pagare")</span></td>
+                            <td data-label="Data">@((m.Vendita?.DataCompetenza ?? k.CreatoIl).ToLocalTime().ToString("dd/MM/yyyy"))</td>
+                            <td data-label="Collaboratore">@(m.Fonte ?? "—")</td>
+                            <td data-label="Codice">@(m.Codice ?? "—")</td>
+                            <td data-label="Ordine">@(m.Vendita is { } v ? $"#{v.IdEsterno}" : "—")</td>
+                            <td data-label="Tipo">@(k.Dettaglio?.Fase.Nome() ?? "—")</td>
+                            <td data-label="Guadagno" class="text-end">@Euro(k.Importo)</td>
+                            <td data-label="Stato"><span class="badge-stato @(pagata ? "stato-attivo" : "stato-attesa")"><span class="pallino-stato" aria-hidden="true"></span>@(pagata ? "Pagata" : "Da pagare")</span></td>
                         </tr>
                     }
                 </tbody>

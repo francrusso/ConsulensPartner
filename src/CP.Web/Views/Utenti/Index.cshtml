@@ -64,7 +64,7 @@
                         <td data-label="Ruolo">@(u.Amministratore ? "Super amministratore" : u.Funzione?.Nome() ?? "Staff")</td>
                         <td data-label="Permessi">
                             @if (u.Amministratore) { <span>Tutti</span> }
-                            else if (permessi.Count == 0) { <span class="text-body-secondary">Nessuno</span> }
+                            else if (permessi.Count == 0) { <span class="non-inserito">Nessuno</span> }
                             else { <span>@string.Join(", ", permessi.Select(p => p.Nome()))</span> }
                         </td>
                         <td data-label="Ultimo accesso">@(u.UltimoAccessoIl is { } d ? d.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "—")</td>

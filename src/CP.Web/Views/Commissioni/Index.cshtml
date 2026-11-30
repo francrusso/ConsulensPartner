@@ -10,8 +10,8 @@
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Commissioni</h1>
     <div class="d-flex flex-wrap align-items-center gap-2">
-        <span class="small text-body-secondary">@Model.Totale @(Model.Totale == 1 ? "commissione" : "commissioni") · @Model.Somma.ToString("N2") €</span>
-        <a asp-action="Nuova" class="btn btn-outline-primary btn-sm"><i class="ri-add-line" aria-hidden="true"></i> Commissione manuale</a>
+        <span class="etichetta">@Model.Totale @(Model.Totale == 1 ? "commissione" : "commissioni") · @Model.Somma.ToString("N2") €</span>
+        <a asp-action="Nuova" class="btn btn-primary btn-sm">Commissione manuale <i class="ri-add-line" aria-hidden="true"></i></a>
     </div>
 </div>
 
@@ -54,18 +54,25 @@
 
     <form method="post" id="formSelezione">
         <input type="hidden" name="ritorno" value="@ritorno" />
-        <div class="card radius-15 p-2 mb-2 d-flex flex-row flex-wrap align-items-end gap-2">
-            <span class="small text-body-secondary align-self-center me-2"><span id="numeroScelte">0</span> scelte</span>
-            <button type="submit" class="btn btn-outline-primary btn-sm" asp-action="Approva">Approva</button>
-            <div class="vr d-none d-md-block"></div>
-            <div><label for="pagataIl" class="form-label small mb-0">Data pagamento</label><input id="pagataIl" name="pagataIl" type="date" value="@oggi" class="form-control form-control-sm" /></div>
-            <div><label for="riferimento" class="form-label small mb-0">Riferimento</label><input id="riferimento" name="riferimento" maxlength="180" class="form-control form-control-sm" placeholder="es. bonifico del 10/12" /></div>
-            <div><label for="note" class="form-label small mb-0">Note</label><input id="note" name="note" maxlength="1000" class="form-control form-control-sm" /></div>
-            <button type="submit" class="btn btn-primary btn-sm" asp-action="Paga">Segna pagate</button>
-        </div>
-        <p class="small text-body-secondary mb-2">Si approvano solo le commissioni in attesa e si pagano solo quelle da pagare; le sospese (ordine non pagabile) restano fuori.</p>
+        @* Azioni sulle commissioni scelte con le caselle: approvazione, oppure pagamento con data, riferimento e note. *@
+        <section class="card radius-15 p-3 mb-3 sezione-profilo modulo barra-selezione" aria-labelledby="titoloSelezione">
+            <h2 class="titolo-sezione-profilo" id="titoloSelezione">
+                Commissioni scelte
+                <span class="etichetta"><span id="numeroScelte">0</span> scelte</span>
+            </h2>
+            <div class="campi-selezione">
+                <div class="azione-approva">
+                    <button type="submit" class="btn btn-outline-primary btn-sm" asp-action="Approva">Approva <i class="ri-check-line" aria-hidden="true"></i></button>
+                </div>
+                <div><label for="pagataIl" class="form-label">Data pagamento</label><input id="pagataIl" name="pagataIl" type="date" value="@oggi" class="form-control form-control-sm" /></div>
+                <div><label for="riferimento" class="form-label">Riferimento</label><input id="riferimento" name="riferimento" maxlength="180" class="form-control form-control-sm" placeholder="es. bonifico del 10/12" /></div>
+                <div><label for="note" class="form-label">Note</label><input id="note" name="note" maxlength="1000" class="form-control form-control-sm" /></div>
+                <div><button type="submit" class="btn btn-primary btn-sm" asp-action="Paga">Segna pagate <i class="ri-check-double-line" aria-hidden="true"></i></button></div>
+            </div>
+            <div class="form-text mt-2">Si approvano solo le commissioni in attesa e si pagano solo quelle da pagare; le sospese (ordine non pagabile) restano fuori.</div>
+        </section>
 
-        <div class="card radius-15 table-responsive p-1 customer-results">
+        <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
             <table class="table mb-0 align-middle">
                 <thead>
                     <tr>
@@ -86,10 +93,10 @@
                     @foreach (var r in Model.Righe)
                     {
                         var k = r.Commissione;
-                        <tr>
-                            <td><input class="form-check-input" type="checkbox" name="ids" value="@k.Id" aria-label="Scegli la commissione" data-scelta /></td>
+                        <tr class="customer-result-row">
+                            <td data-label="Scegli"><input class="form-check-input" type="checkbox" name="ids" value="@k.Id" aria-label="Scegli la commissione" data-scelta /></td>
                             <td data-label="Data" class="text-nowrap">@((r.Vendita?.DataCompetenza ?? k.CreatoIl).ToLocalTime().ToString("dd/MM/yyyy"))</td>
-                            <td data-label="Beneficiario"><a asp-action="Modifica" asp-route-id="@k.Id">@r.Beneficiario</a>@if (k.Motivo is { } m) { <div class="small text-body-secondary">@m</div> }</td>
+                            <td data-label="Beneficiario"><a class="customer-name" asp-action="Modifica" asp-route-id="@k.Id"><i class="ri-money-euro-circle-line" aria-hidden="true"></i><span>@r.Beneficiario</span></a>@if (k.Motivo is { } m) { <div class="small text-body-secondary">@m</div> }</td>
                             <td data-label="Vendita">@if (r.Vendita is { } v) { <a asp-controller="Vendite" asp-action="Dettaglio" asp-route-id="@v.Id">@v.Piattaforma.Nome() @v.IdEsterno</a> } else { <span class="text-body-secondary">—</span> }</td>
                             <td data-label="Tipo">@k.Tipo.Nome()@(k.Manuale && k.Tipo is not (TipoCommissione.Manuale or TipoCommissione.Rettifica) ? " · manuale" : "")@if (k.Dettaglio is { } d && d.Fase != FaseCommissione.Rettifica) { <div class="small text-body-secondary">@d.Fase.Nome()</div> }</td>
                             <td data-label="Importo" class="text-end text-nowrap">@k.Importo.ToString("N2") @k.Valuta</td>
@@ -104,37 +111,39 @@
 </section>
 
 <div class="row g-3 mt-1">
-    <div class="col-lg-6">
-        <section class="card radius-15 p-3 p-md-4 h-100">
-            <h2 class="h6 mb-1">Pagamenti mensili</h2>
+    <div class="col-lg-6 d-grid">
+        <section class="card radius-15 p-3 p-md-4 mb-0 sezione-profilo" aria-labelledby="titoloPagamentiMensili">
+            <h2 class="titolo-sezione-profilo" id="titoloPagamentiMensili">Pagamenti mensili</h2>
             @if (Model.PagamentiMensili is { } pm)
             {
-                <p class="small text-body-secondary mb-2">
+                <p class="descrizione-sezione">
                     Dal giorno 10 (ora italiana) le commissioni da pagare di <strong>@Model.NomePagamentiMensili</strong> con competenza nei mesi
                     precedenti si segnano pagate con il riferimento AUTO-MENSILE-@pm.Scadenza. Non si sposta denaro.
                     @(Model.PagamentiMensiliAutomatici ? "Il servizio lo fa da sé ogni ora." : "Il servizio automatico è spento: si registra da qui.")
                 </p>
-                <p class="mb-2">Pronte ora: <strong>@pm.Pagabili</strong> (@pm.Totale.ToString("N2") €)</p>
-                <form asp-action="PagamentiMensili" method="post" onsubmit="return confirm('Segnare pagate @pm.Pagabili commissioni? Non viene eseguito nessun pagamento.');">
-                    <button type="submit" class="btn btn-outline-primary btn-sm" disabled="@(pm.Pagabili == 0)">Registra ora</button>
-                </form>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <p class="mb-0">Pronte ora: <strong>@pm.Pagabili</strong> (@pm.Totale.ToString("N2") €)</p>
+                    <form asp-action="PagamentiMensili" method="post" onsubmit="return confirm('Segnare pagate @pm.Pagabili commissioni? Non viene eseguito nessun pagamento.');">
+                        <button type="submit" class="btn btn-outline-primary btn-sm" disabled="@(pm.Pagabili == 0)">Registra ora <i class="ri-calendar-check-line" aria-hidden="true"></i></button>
+                    </form>
+                </div>
             }
             else
             {
-                <p class="small text-body-secondary mb-0">Non configurati: il collaboratore va indicato in <code>PagamentiMensili:CollaboratoreId</code>.</p>
+                <p class="descrizione-sezione mb-0">Non configurati: il collaboratore va indicato in <span class="valore-tecnico">PagamentiMensili:CollaboratoreId</span>.</p>
             }
         </section>
     </div>
-    <div class="col-lg-6">
-        <section class="card radius-15 p-3 p-md-4 h-100">
-            <h2 class="h6 mb-1">Ricalcolo storico di un coupon</h2>
-            <p class="small text-body-secondary mb-2">Rifà le commissioni automatiche di tutte le vendite del coupon con le regole di oggi: anche quelle già approvate tornano in attesa. Pagate e manuali restano. Il registro attività conserva prima e dopo.</p>
+    <div class="col-lg-6 d-grid">
+        <section class="card radius-15 p-3 p-md-4 mb-0 sezione-profilo" aria-labelledby="titoloRicalcolo">
+            <h2 class="titolo-sezione-profilo" id="titoloRicalcolo">Ricalcolo storico di un coupon</h2>
+            <p class="descrizione-sezione">Rifà le commissioni automatiche di tutte le vendite del coupon con le regole di oggi: anche quelle già approvate tornano in attesa. Pagate e manuali restano. Il registro attività conserva prima e dopo.</p>
             <form asp-action="RicalcolaCoupon" method="post" class="d-flex flex-wrap gap-2" onsubmit="return confirm('Ricalcolare tutte le commissioni del coupon? Le approvate torneranno in attesa.');">
                 <select name="couponId" class="form-select form-select-sm w-auto" aria-label="Coupon da ricalcolare" required>
                     <option value="">Scegli un coupon…</option>
                     @foreach (var (id, codice) in Model.Coupon) { <option value="@id">@codice</option> }
                 </select>
-                <button type="submit" class="btn btn-outline-danger btn-sm">Ricalcola</button>
+                <button type="submit" class="btn btn-outline-danger btn-sm">Ricalcola <i class="ri-refresh-line" aria-hidden="true"></i></button>
             </form>
         </section>
     </div>

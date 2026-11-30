@@ -7,53 +7,96 @@
     ViewData["Title"] = nuovo ? "Nuovo collaboratore" : Model.Form.Nome;
     var f = Model.Form;
 }
-<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
-    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
-    @if (!nuovo)
-    {
-        @if (Model.Attivo) { <span class="badge bg-success">Attivo</span> } else { <span class="badge bg-secondary">Sospeso</span> }
-    }
+@*
+    Struttura come la scheda della persona di ConsulensHr: intestazione con nome, stato e azioni; campi in sezioni con titolo;
+    sotto, le card di accesso, contratti, link e subordinati.
+*@
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">@(nuovo ? ViewData["Title"] : "Scheda collaboratore")</h1>
 </div>
 
-<div class="row g-3">
-    <div class="col-xl-8">
-        <form asp-action="@(nuovo ? "Nuovo" : "Modifica")" asp-route-id="@Model.Id" method="post" class="card radius-15 p-3 p-md-4" novalidate>
-            <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
-            <h2 class="h6 mb-3">Anagrafica</h2>
-            <div class="row g-3">
-                <div class="col-md-6">
+<div class="scheda-profilo">
+    @if (!nuovo)
+    {
+        <div class="card radius-15 p-3 p-md-4 mb-3">
+            <div class="intestazione-scheda">
+                <div class="identita">
+                    <span class="icona-scheda" aria-hidden="true"><i class="ri-user-line"></i></span>
+                    <div>
+                        <h2 class="nome-profilo">
+                            @f.Nome
+                            <span class="badge-stato @(Model.Attivo ? "stato-attivo" : "stato-spento")"><span class="pallino-stato" aria-hidden="true"></span>@(Model.Attivo ? "Attivo" : "Sospeso")</span>
+                        </h2>
+                        <div class="sotto-nome">@f.Tipo.Nome() · @f.Email</div>
+                    </div>
+                </div>
+                <div class="azioni-scheda">
+                    @if (Utente.IsAmministratore)
+                    {
+                        <a asp-controller="Portale" asp-action="Index" asp-route-collaboratore="@Model.Id" class="btn btn-outline-primary btn-sm" title="Guarda il portale come lo vede il collaboratore">Anteprima del portale <i class="ri-eye-line" aria-hidden="true"></i></a>
+                    }
+                    @if (Model.Attivo)
+                    {
+                        <form asp-action="Sospendi" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Sospendere il collaboratore? Anche il suo accesso al portale viene disattivato.');">
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Sospendi <i class="ri-pause-circle-line" aria-hidden="true"></i></button>
+                        </form>
+                    }
+                    else
+                    {
+                        <form asp-action="Riattiva" asp-route-id="@Model.Id" method="post">
+                            <button type="submit" class="btn btn-outline-primary btn-sm">Riattiva <i class="ri-play-circle-line" aria-hidden="true"></i></button>
+                        </form>
+                    }
+                    <form asp-action="Elimina" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Eliminare definitivamente il collaboratore? Si può solo se non ha storico.');">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Elimina <i class="ri-delete-bin-line" aria-hidden="true"></i></button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+
+    <form asp-action="@(nuovo ? "Nuovo" : "Modifica")" asp-route-id="@Model.Id" method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger radius-15" role="alert"></div>
+
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloAnagrafica">
+            <h2 class="titolo-sezione-profilo" id="titoloAnagrafica">Anagrafica</h2>
+            <div class="campi-profilo">
+                <div class="campo-largo">
                     <label for="Nome" class="form-label">Nome o ragione sociale</label>
                     <input id="Nome" name="Nome" value="@f.Nome" class="form-control" required maxlength="180" />
                     @Html.ValidationMessage("Nome", new { @class = "text-danger" })
                 </div>
-                <div class="col-md-6">
+                <div class="campo-largo">
                     <label for="Email" class="form-label">Email</label>
-                    <input id="Email" name="Email" type="email" value="@f.Email" class="form-control" required maxlength="320" />
-                    <p class="small text-body-secondary mt-1 mb-0">È anche l'email di accesso al portale: cambiandola cambia subito anche quella.</p>
+                    <input id="Email" name="Email" type="email" value="@f.Email" class="form-control" required maxlength="320" aria-describedby="notaEmail" />
+                    <div class="form-text" id="notaEmail">È anche l'email di accesso al portale: cambiandola cambia subito anche quella.</div>
                 </div>
-                <div class="col-md-4">
+                <div>
                     <label for="Tipo" class="form-label">Tipo</label>
                     <select id="Tipo" name="Tipo" class="form-select">
                         @foreach (var t in Enum.GetValues<TipoCollaboratore>()) { <option value="@t" selected="@(f.Tipo == t)">@t.Nome()</option> }
                     </select>
                 </div>
-                <div class="col-md-4">
+                <div>
                     <label for="SuperioreId" class="form-label">Superiore</label>
-                    <select id="SuperioreId" name="SuperioreId" class="form-select">
+                    <select id="SuperioreId" name="SuperioreId" class="form-select" aria-describedby="notaSuperiore">
                         <option value="">Nessuno</option>
                         @foreach (var (id, nome) in Model.Superiori) { <option value="@id" selected="@(f.SuperioreId == id)">@nome</option> }
                     </select>
-                    <p class="small text-body-secondary mt-1 mb-0">Riceve le retrocessioni di rete sulle vendite di questo collaboratore.</p>
+                    <div class="form-text" id="notaSuperiore">Riceve le retrocessioni di rete sulle sue vendite.</div>
                 </div>
-                <div class="col-md-4">
+                <div class="campo-largo">
                     <label for="Slug" class="form-label">Slug di tracciamento</label>
-                    <input id="Slug" name="Slug" value="@f.Slug" class="form-control" maxlength="100" placeholder="es. mario-rossi" />
-                    <p class="small text-body-secondary mt-1 mb-0">Lettere minuscole, numeri e trattini.</p>
+                    <input id="Slug" name="Slug" value="@f.Slug" class="form-control" maxlength="100" placeholder="es. mario-rossi" aria-describedby="notaSlug" />
+                    <div class="form-text" id="notaSlug">Lettere minuscole, numeri e trattini.</div>
                 </div>
             </div>
+        </section>
 
-            <h2 class="h6 mt-4 mb-2">Sezioni del portale partner</h2>
-            <div class="griglia-permessi">
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloSezioni">
+            <h2 class="titolo-sezione-profilo" id="titoloSezioni">Sezioni del portale partner</h2>
+            <p class="descrizione-sezione">Il collaboratore vede solo queste sezioni, e il server non gli dà i dati delle altre.</p>
+            <div class="griglia-scelte">
                 @foreach (var s in Enum.GetValues<SezionePortale>())
                 {
                     <div class="form-check">
@@ -62,139 +105,120 @@
                     </div>
                 }
             </div>
-            <p class="small text-body-secondary mt-2 mb-0">Il collaboratore vede solo queste sezioni, e il server non gli dà i dati delle altre.</p>
+        </section>
 
-            <div class="d-flex justify-content-end gap-2 mt-4">
-                <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
-                <button type="submit" class="btn btn-primary">@(nuovo ? "Crea collaboratore" : "Salva")</button>
-            </div>
-        </form>
-    </div>
+        <div class="azioni-modulo mb-4">
+            <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+            <button type="submit" class="btn btn-primary">@(nuovo ? "Crea collaboratore" : "Salva")</button>
+        </div>
+    </form>
 
     @if (!nuovo)
     {
-        <div class="col-xl-4 d-grid gap-3 align-content-start">
-            @if (Utente.IsAmministratore)
-            {
-                <section class="card radius-15 p-3 p-md-4">
-                    <h2 class="h6 mb-2">Portale partner</h2>
-                    <p class="small text-body-secondary mb-2">Guarda il portale come lo vede il collaboratore, con le sue sezioni.</p>
-                    <a asp-controller="Portale" asp-action="Index" asp-route-collaboratore="@Model.Id" class="btn btn-outline-primary btn-sm"><i class="ri-eye-line" aria-hidden="true"></i> Anteprima del portale</a>
-                </section>
-            }
-            <section class="card radius-15 p-3 p-md-4">
-                <h2 class="h6 mb-2">Accesso al portale</h2>
-                @if (Model.Accesso is { } a)
-                {
-                    <p class="mb-2"><partial name="~/Views/Utenti/_StatoAccesso.cshtml" model="a.Stato" /> <span class="small text-body-secondary ms-1">@a.Utente.Email</span></p>
-                    <p class="small text-body-secondary mb-3">Ultimo accesso: @(a.Utente.UltimoAccessoIl is { } u ? u.ToLocalTime().ToString("dd/MM/yyyy · HH:mm") : "mai")</p>
-                    <div class="d-flex flex-wrap gap-2">
-                        @if (a.Stato != StatoAccesso.Disattivato)
-                        {
-                            <form asp-action="ReinviaAccesso" asp-route-id="@Model.Id" method="post">
-                                <button type="submit" class="btn btn-outline-primary">@(a.Stato == StatoAccesso.InvitoInAttesa ? "Invia di nuovo l'invito" : "Link per una nuova password")</button>
-                            </form>
-                            <form asp-action="Accesso" asp-route-id="@Model.Id" asp-route-attivo="false" method="post" onsubmit="return confirm('Disattivare l\'accesso al portale?');">
-                                <button type="submit" class="btn btn-outline-secondary">Disattiva accesso</button>
-                            </form>
-                        }
-                        else
-                        {
-                            <form asp-action="Accesso" asp-route-id="@Model.Id" asp-route-attivo="true" method="post">
-                                <button type="submit" class="btn btn-outline-primary">Riattiva accesso</button>
-                            </form>
-                        }
-                    </div>
-                }
-                else
-                {
-                    <p class="small text-body-secondary mb-3">Nessun accesso. Con l'invito il collaboratore riceve all'email della scheda il link per scegliere la password (valido 3 giorni).</p>
-                    <form asp-action="InvitaAccesso" asp-route-id="@Model.Id" method="post">
-                        <button type="submit" class="btn btn-primary" disabled="@(!Model.Attivo)">Crea accesso e invia l'invito</button>
-                    </form>
-                }
-            </section>
-
-            <section class="card radius-15 p-3 p-md-4">
-                <h2 class="h6 mb-2">Contratti</h2>
-                @if (Model.Contratti.Count == 0) { <p class="small text-body-secondary mb-2">Nessun contratto.</p> }
-                else
-                {
-                    <ul class="list-unstyled mb-2">
-                        @foreach (var c in Model.Contratti)
-                        {
-                            <li class="mb-1">
-                                @if (Utente.Ha(PermessoStaff.Contratti)) { <a asp-controller="Contratti" asp-action="Modifica" asp-route-id="@c.Id">@c.Numero</a> } else { @c.Numero }
-                                <span class="small text-body-secondary">· @c.StatoEffettivo(DateTime.UtcNow).Nome()</span>
-                            </li>
-                        }
-                    </ul>
-                }
-                @if (Utente.Ha(PermessoStaff.Contratti))
-                {
-                    <a asp-controller="Contratti" asp-action="Nuovo" asp-route-collaboratoreId="@Model.Id" class="btn btn-outline-primary btn-sm">Nuovo contratto</a>
-                }
-            </section>
-
-            @if (Model.Link.Count > 0)
-            {
-                <section class="card radius-15 p-3 p-md-4">
-                    <h2 class="h6 mb-1">Link di tracciamento</h2>
-                    <p class="small text-body-secondary mb-2">Contano i clic e portano al negozio. Un ordine arrivato dal link senza coupon partner vale come il coupon del link.</p>
-                    @foreach (var (destinazione, url) in Model.Link)
+        <div class="row g-3">
+            <div class="col-lg-6 d-grid gap-3 align-content-start">
+                <section class="card radius-15 p-3 p-md-4 mb-0 sezione-profilo" aria-labelledby="titoloAccesso">
+                    <h2 class="titolo-sezione-profilo" id="titoloAccesso">Accesso al portale</h2>
+                    @if (Model.Accesso is { } a)
                     {
-                        <div class="small mb-1">
-                            <code class="text-break">@url</code>
-                            <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-copia="@url" title="Copia il link"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button>
-                            <span class="text-body-secondary">· @Model.Clic.GetValueOrDefault(destinazione) clic in 30 giorni</span>
+                        <dl class="valori-profilo mb-3">
+                            <div class="campo-largo"><dt>Stato</dt><dd><partial name="~/Views/Utenti/_StatoAccesso.cshtml" model="a.Stato" /></dd></div>
+                            <div class="campo-largo"><dt>Ultimo accesso</dt><dd>@(a.Utente.UltimoAccessoIl is { } u ? u.ToLocalTime().ToString("dd/MM/yyyy · HH:mm") : "mai")</dd></div>
+                            <div class="campo-intero"><dt>Email di accesso</dt><dd>@a.Utente.Email</dd></div>
+                        </dl>
+                        <div class="d-flex flex-wrap gap-2">
+                            @if (a.Stato != StatoAccesso.Disattivato)
+                            {
+                                <form asp-action="ReinviaAccesso" asp-route-id="@Model.Id" method="post">
+                                    <button type="submit" class="btn btn-outline-primary btn-sm">@(a.Stato == StatoAccesso.InvitoInAttesa ? "Invia di nuovo l'invito" : "Link per una nuova password")</button>
+                                </form>
+                                <form asp-action="Accesso" asp-route-id="@Model.Id" asp-route-attivo="false" method="post" onsubmit="return confirm('Disattivare l\'accesso al portale?');">
+                                    <button type="submit" class="btn btn-outline-secondary btn-sm">Disattiva accesso</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <form asp-action="Accesso" asp-route-id="@Model.Id" asp-route-attivo="true" method="post">
+                                    <button type="submit" class="btn btn-outline-primary btn-sm">Riattiva accesso</button>
+                                </form>
+                            }
                         </div>
-                    }
-                    <form asp-action="CouponLink" asp-route-id="@Model.Id" method="post" class="d-flex gap-2 align-items-end mt-2">
-                        <div class="flex-grow-1">
-                            <label for="couponId" class="form-label small mb-1">Coupon del link</label>
-                            <select id="couponId" name="couponId" class="form-select form-select-sm">
-                                <option value="">Automatico: il suo unico coupon per i clienti</option>
-                                @foreach (var k in Model.CouponPropri)
-                                {
-                                    <option value="@k.Id" selected="@(k.Id == Model.CouponLinkId)">@k.Codice@(k.Attivo ? "" : " (disattivato)")</option>
-                                }
-                            </select>
-                        </div>
-                        <button type="submit" class="btn btn-outline-primary btn-sm">Salva</button>
-                    </form>
-                </section>
-            }
-
-            @if (Model.Subordinati.Count > 0)
-            {
-                <section class="card radius-15 p-3 p-md-4">
-                    <h2 class="h6 mb-2">Subordinati</h2>
-                    <ul class="list-unstyled mb-0">
-                        @foreach (var (id, nome) in Model.Subordinati) { <li><a asp-action="Modifica" asp-route-id="@id">@nome</a></li> }
-                    </ul>
-                </section>
-            }
-
-            <section class="card radius-15 p-3 p-md-4">
-                <h2 class="h6 mb-2">Stato</h2>
-                <div class="d-flex flex-wrap gap-2">
-                    @if (Model.Attivo)
-                    {
-                        <form asp-action="Sospendi" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Sospendere il collaboratore? Anche il suo accesso al portale viene disattivato.');">
-                            <button type="submit" class="btn btn-outline-secondary">Sospendi</button>
-                        </form>
                     }
                     else
                     {
-                        <form asp-action="Riattiva" asp-route-id="@Model.Id" method="post">
-                            <button type="submit" class="btn btn-outline-primary">Riattiva</button>
+                        <p class="descrizione-sezione">Nessun accesso. Con l'invito il collaboratore riceve all'email della scheda il link per scegliere la password (valido 3 giorni).</p>
+                        <form asp-action="InvitaAccesso" asp-route-id="@Model.Id" method="post">
+                            <button type="submit" class="btn btn-primary btn-sm" disabled="@(!Model.Attivo)">Crea accesso e invia l'invito</button>
                         </form>
                     }
-                    <form asp-action="Elimina" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Eliminare definitivamente il collaboratore? Si può solo se non ha storico.');">
-                        <button type="submit" class="btn btn-outline-danger">Elimina</button>
-                    </form>
-                </div>
-            </section>
+                </section>
+
+                @if (Model.Subordinati.Count > 0)
+                {
+                    <section class="card radius-15 p-3 p-md-4 mb-0 sezione-profilo" aria-labelledby="titoloSubordinati">
+                        <h2 class="titolo-sezione-profilo" id="titoloSubordinati">Subordinati <span class="etichetta">@Model.Subordinati.Count</span></h2>
+                        <ul class="list-unstyled mb-0 d-grid gap-2">
+                            @foreach (var (id, nome) in Model.Subordinati) { <li><a class="customer-name" asp-action="Modifica" asp-route-id="@id"><i class="ri-user-line" aria-hidden="true"></i><span>@nome</span></a></li> }
+                        </ul>
+                    </section>
+                }
+            </div>
+
+            <div class="col-lg-6 d-grid gap-3 align-content-start">
+                <section class="card radius-15 p-3 p-md-4 mb-0 sezione-profilo" aria-labelledby="titoloContratti">
+                    <h2 class="titolo-sezione-profilo" id="titoloContratti">
+                        Contratti
+                        @if (Utente.Ha(PermessoStaff.Contratti))
+                        {
+                            <a asp-controller="Contratti" asp-action="Nuovo" asp-route-collaboratoreId="@Model.Id" class="btn btn-outline-primary btn-sm">Nuovo contratto <i class="ri-file-add-line" aria-hidden="true"></i></a>
+                        }
+                    </h2>
+                    @if (Model.Contratti.Count == 0) { <p class="descrizione-sezione mb-0">Nessun contratto.</p> }
+                    else
+                    {
+                        <ul class="list-unstyled mb-0 d-grid gap-2">
+                            @foreach (var c in Model.Contratti)
+                            {
+                                <li class="d-flex align-items-center justify-content-between gap-2">
+                                    @if (Utente.Ha(PermessoStaff.Contratti)) { <a class="customer-name" asp-controller="Contratti" asp-action="Modifica" asp-route-id="@c.Id"><i class="ri-file-text-line" aria-hidden="true"></i><span>@c.Numero</span></a> } else { <span>@c.Numero</span> }
+                                    <span class="etichetta">@c.StatoEffettivo(DateTime.UtcNow).Nome()</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+
+                @if (Model.Link.Count > 0)
+                {
+                    <section class="card radius-15 p-3 p-md-4 mb-0 sezione-profilo" aria-labelledby="titoloLink">
+                        <h2 class="titolo-sezione-profilo" id="titoloLink">Link di tracciamento</h2>
+                        <p class="descrizione-sezione">Contano i clic e portano al negozio. Un ordine arrivato dal link senza coupon partner vale come il coupon del link.</p>
+                        <ul class="list-unstyled d-grid gap-2 mb-3">
+                            @foreach (var (destinazione, url) in Model.Link)
+                            {
+                                <li class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="valore-tecnico">@url</span>
+                                    <button type="button" class="btn btn-link btn-sm p-0" data-copia="@url" title="Copia il link"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button>
+                                    <span class="etichetta">@Model.Clic.GetValueOrDefault(destinazione) clic in 30 giorni</span>
+                                </li>
+                            }
+                        </ul>
+                        <form asp-action="CouponLink" asp-route-id="@Model.Id" method="post" class="modulo d-flex flex-wrap gap-2 align-items-end">
+                            <div class="flex-grow-1">
+                                <label for="couponId" class="form-label">Coupon del link</label>
+                                <select id="couponId" name="couponId" class="form-select">
+                                    <option value="">Automatico: il suo unico coupon per i clienti</option>
+                                    @foreach (var k in Model.CouponPropri)
+                                    {
+                                        <option value="@k.Id" selected="@(k.Id == Model.CouponLinkId)">@k.Codice@(k.Attivo ? "" : " (disattivato)")</option>
+                                    }
+                                </select>
+                            </div>
+                            <button type="submit" class="btn btn-outline-primary">Salva</button>
+                        </form>
+                    </section>
+                }
+            </div>
         </div>
     }
 </div>

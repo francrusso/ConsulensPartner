@@ -135,9 +135,13 @@ Le stesse di ConsulensHr:
 - **Build severa**: `TreatWarningsAsErrors` per tutti i progetti; versioni dei pacchetti in `Directory.Packages.props`.
 - **Regole di business nel dominio**, con `DomainException`; i controller usano `Prova(...)` di `AppController`.
 - **Grafica**: i file di `wwwroot/assets` sono quelli di ConsulensNew, presi invariati dalla copia di ConsulensHr (stessa
-  versione su cui è costruito il layout); gli stili propri sono in `wwwroot/css/site.css`, con i colori dai token di
-  `custom.css`. Per le pagine nuove usare i componenti esistenti (`titolo-pagina`, card `radius-15`, `customer-directory`,
-  `invoice-filter-bar`, `customer-actions`).
+  versione su cui è costruito il layout). Come in ConsulensHr la palette è in un solo file caricato per ultimo,
+  `assets/css/tema-grigio.css`: cornice grigio chiaro, contenuto bianco, testi antracite, stati colorati, pulsanti blu
+  scuro (#244A81) e logo Consulens originale. Gli stili propri sono in `wwwroot/css/site.css`, con i colori dai token del tema. Le pagine seguono lo
+  schema di ConsulensHr (modello: `Views/Collaboratori/Scheda.cshtml`): titolo in `breadcrumb-titolo`, elenchi con
+  `customer-directory`, `invoice-filter-bar`, `filtro-stati` e `customer-actions`; schede con `intestazione-scheda`;
+  campi in sezioni `sezione-profilo` con `titolo-sezione-profilo` e griglia `campi-profilo`; valori in sola lettura con
+  `valori-profilo`; stati come `badge-stato` con `pallino-stato`; pulsanti del form in `azioni-modulo`.
 - **Segreti** solo negli user-secrets o nelle variabili d'ambiente; documenti caricati e file importati mai nel repository.
 - **Importi e SQLite**: SQLite non somma né ordina i `decimal` nel database; le somme si fanno in memoria dopo aver letto
   gli importi (vale anche su SQL Server, quindi un solo codice).

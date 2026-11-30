@@ -5,7 +5,7 @@
 }
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Registro attività</h1>
-    <span class="small text-body-secondary">@Model.Totale @(Model.Totale == 1 ? "voce" : "voci")</span>
+    <span class="etichetta">@Model.Totale @(Model.Totale == 1 ? "voce" : "voci")</span>
 </div>
 
 <section class="customer-directory">
@@ -29,7 +29,7 @@
     </form>
     <partial name="_ChipRicerca" />
 
-    <div class="card radius-15 table-responsive p-1 customer-results">
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
         <table class="table mb-0 align-middle">
             <thead>
                 <tr>
@@ -47,20 +47,21 @@
                 }
                 @foreach (var v in Model.Voci)
                 {
-                    <tr>
+                    <tr class="customer-result-row">
                         <td data-label="Data" class="text-nowrap">@v.Data.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
-                        <td data-label="Azione">@RegistroAttivita.Etichetta(v.Azione)<div class="small text-body-secondary">@v.Azione</div></td>
-                        <td data-label="Oggetto">@v.TipoOggetto<div class="small text-body-secondary text-break">@v.OggettoId</div></td>
+                        <td data-label="Azione"><span class="customer-name"><i class="ri-history-line" aria-hidden="true"></i><span>@RegistroAttivita.Etichetta(v.Azione)</span></span><div class="mt-1"><span class="valore-tecnico">@v.Azione</span></div></td>
+                        <td data-label="Oggetto">@v.TipoOggetto@if (!string.IsNullOrEmpty(v.OggettoId)) { <div class="mt-1"><span class="valore-tecnico">@v.OggettoId</span></div> }</td>
                         <td data-label="Autore">@(v.AutoreEmail ?? "automatico")@if (v.Ip is not null) { <div class="small text-body-secondary">@v.Ip</div> }</td>
                         <td data-label="Dettaglio">
                             @if (v.Prima is not null || v.Dopo is not null)
                             {
                                 <details class="registro-dettaglio">
                                     <summary>Prima e dopo</summary>
-                                    @if (v.Prima is not null) { <div class="small mt-2">Prima</div><pre>@v.Prima</pre> }
-                                    @if (v.Dopo is not null) { <div class="small mt-2">Dopo</div><pre>@v.Dopo</pre> }
+                                    @if (v.Prima is not null) { <div class="etichetta mt-2">Prima</div><pre>@v.Prima</pre> }
+                                    @if (v.Dopo is not null) { <div class="etichetta mt-2">Dopo</div><pre>@v.Dopo</pre> }
                                 </details>
                             }
+                            else { <span class="non-inserito">—</span> }
                         </td>
                     </tr>
                 }

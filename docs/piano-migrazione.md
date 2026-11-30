@@ -5,7 +5,7 @@ Revolut e il server di produzione.
 
 Questo documento descrive come portare il portale affiliazioni (`collaborazioni-consulens/portale-affiliazioni-consulens`,
 Next.js + PostgreSQL + due plugin PHP per WooCommerce) in una nuova applicazione **ConsulensPartner**, costruita come
-ConsulensHr e con la grafica di ConsulensNew, senza perdere funzionalità né dati.
+ConsulensHr e con la grafica di ConsulensNew (nella variante grigia), senza perdere funzionalità né dati.
 
 Fonti: il grafo graphify del portale (1858 nodi, 100 comunità, 26/11/2026), la lettura di codice, documenti e plugin,
 e la documentazione di ConsulensHr (`docs/architettura.md`, `docs/sviluppo.md`) e di ConsulensNew (`docs/UI-styles.md`,
@@ -82,8 +82,11 @@ funzioni PostgreSQL usate oggi si sostituiscono così:
 Regole riprese da ConsulensHr: codice, nomi, commenti e messaggi in italiano; regole di business nel dominio con
 `DomainException`; controller che usano `Prova(...)`; cookie di autenticazione con scadenza mobile; chiavi di Data
 Protection nel database; documenti solo nell'archivio (mai in `wwwroot`); segreti solo in user-secrets o variabili
-d'ambiente. Grafica: i file di `wwwroot/assets` copiati **invariati** da ConsulensNew, gli stili propri in
-`wwwroot/css/site.css`, componenti esistenti (`titolo-pagina`, card `radius-15`, `invoice-filter-bar`…).
+d'ambiente. Grafica: i file di `wwwroot/assets` copiati **invariati** da ConsulensNew; la palette in un solo file
+caricato per ultimo, `assets/css/tema-grigio.css` (come `tema-beige.css` di ConsulensHr: cornice grigio chiaro,
+contenuto bianco, stati colorati, pulsanti blu scuro, logo Consulens originale); gli stili propri in
+`wwwroot/css/site.css`; pagine con lo schema di ConsulensHr (intestazione della scheda, sezioni con titolo, campi in
+griglia, stati con pallino), descritto in [sviluppo.md](sviluppo.md).
 
 ### Ruoli e permessi
 
@@ -506,6 +509,12 @@ usa una volta sola, su un database vuoto.
 verdi e una prova dell'app in locale. Le dimensioni sono relative (S, M, L).
 
 **Ordine deciso il 30/11/2026:** la produzione viene per ultima. Dopo la fase 7 si prepara la fase 10 (niente PHP nostro, `docs/senza-php.md`), che però si installa comunque dopo il passaggio; poi le fasi 8, 9 e 11 (server, passaggio, dismissione), quando ci sarà il server.
+
+**Revisione della grafica (30/11/2026), prima della pubblicazione:** il portale passa dalla palette blu di ConsulensNew
+alla variante grigia (`tema-grigio.css`, stesso criterio del beige di ConsulensHr; pulsanti e logo restano blu) e tutte
+le pagine, staff e portale partner, sono ridisegnate con lo schema di ConsulensHr: titolo in alto, intestazione della
+scheda con stato e azioni, campi raggruppati in sezioni con titolo, note brevi sotto i campi, pulsanti in fondo a
+destra, indicatori numerici nel cruscotto. Comportamento, campi dei moduli e testi controllati dai test invariati.
 
 | Fase | Contenuto | Dimensione |
 |---|---|---|

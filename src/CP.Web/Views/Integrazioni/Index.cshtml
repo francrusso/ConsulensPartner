@@ -3,107 +3,126 @@
 @using CP.Domain.Integrazioni
 @{
     ViewData["Title"] = "Integrazioni";
-    string Badge(bool si, string testoSi, string testoNo) => si ? $"<span class=\"badge bg-success\">{testoSi}</span>" : $"<span class=\"badge bg-light text-dark border\">{testoNo}</span>";
+    // Stati come badge con pallino (componenti ripresi da ConsulensHr): verde se sì, grigio o giallo se no.
+    string Badge(bool si, string testoSi, string testoNo, string classeNo = "stato-spento") =>
+        $"<span class=\"badge-stato {(si ? "stato-attivo" : classeNo)}\"><span class=\"pallino-stato\" aria-hidden=\"true\"></span>{(si ? testoSi : testoNo)}</span>";
     string ClasseEvento(StatoEvento s) => s switch
     {
-        StatoEvento.Elaborato => "bg-success",
-        StatoEvento.Errore => "bg-danger",
-        StatoEvento.InAttesaMotore => "bg-info text-dark",
-        StatoEvento.Ricevuto => "bg-warning text-dark",
-        _ => "bg-light text-dark border",
+        StatoEvento.Elaborato => "stato-attivo",
+        StatoEvento.Errore => "stato-errore",
+        StatoEvento.InAttesaMotore => "stato-info",
+        StatoEvento.Ricevuto => "stato-attesa",
+        _ => "stato-spento",
     };
 }
+@*
+    Pagina tecnica divisa in sezioni con titolo: connessioni, webhook del negozio, sincronizzazione,
+    vendite da riprovare ed eventi ricevuti. Gli indirizzi e i codici sono valori tecnici copiabili.
+*@
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Integrazioni</h1>
-    <a asp-action="Index" asp-route-verifica="true" class="btn btn-outline-primary btn-sm"><i class="ri-pulse-line" aria-hidden="true"></i> Verifica le connessioni</a>
+    <a asp-action="Index" asp-route-verifica="true" class="btn btn-outline-primary btn-sm">Verifica le connessioni <i class="ri-pulse-line" aria-hidden="true"></i></a>
 </div>
 
-<div class="row g-3">
-    @foreach (var p in Model.Piattaforme)
-    {
-        <div class="col-lg-4">
-            <section class="card radius-15 p-3 p-md-4 h-100">
-                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                    <h2 class="h6 mb-0">@p.Nome</h2>
-                    @Html.Raw(Badge(p.Configurato, "Configurato", "Non configurato"))
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloConnessioni">
+    <h2 class="titolo-sezione-profilo" id="titoloConnessioni">Connessioni</h2>
+    <div class="row g-3">
+        @foreach (var p in Model.Piattaforme)
+        {
+            <div class="col-lg-4">
+                <div class="indicatore h-100">
+                    <h3 class="titolo-sezione-profilo">
+                        @p.Nome
+                        @Html.Raw(Badge(p.Configurato, "Configurato", "Non configurato"))
+                    </h3>
+                    <dl class="valori-profilo mb-0">
+                        <div class="campo-intero"><dt>Webhook</dt><dd>@Html.Raw(Badge(p.WebhookConfigurato, "segreto impostato", "segreto mancante", "stato-attesa"))</dd></div>
+                        <div class="campo-intero"><dt>Indirizzo</dt><dd><span class="valore-tecnico">@(p.Nome == "Stripe" ? Model.IndirizzoStripe : Model.IndirizzoWooCommerce)</span></dd></div>
+                    </dl>
+                    @if (p.Verifica is { } v) { <p class="small text-success mt-3 mb-0"><i class="ri-checkbox-circle-line" aria-hidden="true"></i> @v</p> }
+                    @if (p.Errore is { } e) { <p class="small text-danger mt-3 mb-0"><i class="ri-error-warning-line" aria-hidden="true"></i> @e</p> }
+                    @if (Model.Verificato && p.Verifica is null && p.Errore is null) { <p class="small text-body-secondary mt-3 mb-0">Non verificato: mancano le credenziali.</p> }
                 </div>
-                <p class="small mb-1">Webhook: @Html.Raw(Badge(p.WebhookConfigurato, "segreto impostato", "segreto mancante"))</p>
-                <p class="small text-body-secondary mb-2">Indirizzo: <code>@(p.Nome == "Stripe" ? Model.IndirizzoStripe : Model.IndirizzoWooCommerce)</code></p>
-                @if (p.Verifica is { } v) { <p class="small text-success mb-0"><i class="ri-checkbox-circle-line" aria-hidden="true"></i> @v</p> }
-                @if (p.Errore is { } e) { <p class="small text-danger mb-0"><i class="ri-error-warning-line" aria-hidden="true"></i> @e</p> }
-                @if (Model.Verificato && p.Verifica is null && p.Errore is null) { <p class="small text-body-secondary mb-0">Non verificato: mancano le credenziali.</p> }
-            </section>
-        </div>
-    }
-    <div class="col-lg-4">
-        <section class="card radius-15 p-3 p-md-4 h-100">
-            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                <h2 class="h6 mb-0">ActiveCampaign</h2>
-                @Html.Raw(Badge(Model.ActiveCampaign, "Configurato", "Non configurato"))
             </div>
-            <p class="small text-body-secondary mb-0">Riceve i contatti delle segnalazioni con il tag leadCollaborazioni (l'esito di ogni invio è sulla segnalazione) e, con le campagne senza plugin, i clienti delle prove Revolut con il tag Revolut (l'esito è sul codice).</p>
-        </section>
+        }
+        <div class="col-lg-4">
+            <div class="indicatore h-100">
+                <h3 class="titolo-sezione-profilo">
+                    ActiveCampaign
+                    @Html.Raw(Badge(Model.ActiveCampaign, "Configurato", "Non configurato"))
+                </h3>
+                <p class="nota mb-0">Riceve i contatti delle segnalazioni con il tag leadCollaborazioni (l'esito di ogni invio è sulla segnalazione) e, con le campagne senza plugin, i clienti delle prove Revolut con il tag Revolut (l'esito è sul codice).</p>
+            </div>
+        </div>
     </div>
-</div>
+</section>
 
-<section class="card radius-15 p-3 p-md-4 mt-3">
-    <h2 class="h6 mb-1">Webhook del negozio</h2>
-    <p class="small text-body-secondary mb-2">
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloWebhook">
+    <h2 class="titolo-sezione-profilo" id="titoloWebhook">Webhook del negozio</h2>
+    <p class="descrizione-sezione">
         WooCommerce avvisa il portale di ordini e coupon con cinque webhook, creati dal portale e firmati con il segreto
-        <code>WooCommerce:SegretoWebhook</code>. Arrivano tutti gli ordini: il portale tiene solo quelli che lo riguardano
+        <span class="valore-tecnico">WooCommerce:SegretoWebhook</span>. Arrivano tutti gli ordini: il portale tiene solo quelli che lo riguardano
         (coupon partner, vendite già registrate, codici delle campagne) e scarta gli altri senza salvarli.
         WooCommerce disattiva un webhook dopo cinque consegne fallite: qui si vede e si riattiva.
     </p>
-    <p class="small mb-2">Indirizzo di consegna: <code>@Model.IndirizzoWebhook</code>@if (!Model.IndirizzoWebhookValido) { <span class="text-danger"> · non valido: serve HTTPS (imposta <code>WooCommerce:IndirizzoWebhook</code>)</span> }</p>
-    @if (Model.ErroreWebhook is { } erroreWebhook) { <p class="small text-danger mb-2"><i class="ri-error-warning-line" aria-hidden="true"></i> @erroreWebhook</p> }
+    <dl class="valori-profilo mb-3">
+        <div class="campo-intero">
+            <dt>Indirizzo di consegna</dt>
+            <dd>
+                <span class="valore-tecnico">@Model.IndirizzoWebhook</span>
+                @if (!Model.IndirizzoWebhookValido) { <span class="text-danger"> · non valido: serve HTTPS (imposta <span class="valore-tecnico">WooCommerce:IndirizzoWebhook</span>)</span> }
+            </dd>
+        </div>
+    </dl>
+    @if (Model.ErroreWebhook is { } erroreWebhook) { <p class="small text-danger mb-3"><i class="ri-error-warning-line" aria-hidden="true"></i> @erroreWebhook</p> }
     @if (Model.WebhookNegozio is { } webhook)
     {
-        <div class="table-responsive mb-2">
-            <table class="table table-sm mb-0 align-middle small">
+        <div class="table-responsive">
+            <table class="table mb-0 align-middle">
                 <thead><tr><th scope="col">Argomento</th><th scope="col">Stato nel negozio</th><th scope="col">Consegna a</th></tr></thead>
                 <tbody>
                     @foreach (var w in webhook)
                     {
                         <tr>
-                            <td data-label="Argomento"><code>@w.Argomento</code></td>
+                            <td data-label="Argomento"><span class="valore-tecnico">@w.Argomento</span></td>
                             <td data-label="Stato nel negozio">
-                                @if (w.Id is null) { <span class="badge bg-warning text-dark">Mancante</span> }
+                                @if (w.Id is null) { <span class="badge-stato stato-attesa"><span class="pallino-stato" aria-hidden="true"></span>Mancante</span> }
                                 else
                                 {
-                                    <span class="badge @(w.Stato == "active" ? "bg-success" : w.Stato == "disabled" ? "bg-danger" : "bg-light text-dark border")">@(w.Stato switch { "active" => "Attivo", "paused" => "In pausa", "disabled" => "Disattivato da WooCommerce", _ => w.Stato })</span>
+                                    <span class="badge-stato @(w.Stato == "active" ? "stato-attivo" : w.Stato == "disabled" ? "stato-errore" : "stato-spento")"><span class="pallino-stato" aria-hidden="true"></span>@(w.Stato switch { "active" => "Attivo", "paused" => "In pausa", "disabled" => "Disattivato da WooCommerce", _ => w.Stato })</span>
                                     <span class="text-body-secondary">#@w.Id</span>
-                                    @if (w.Doppioni > 0) { <div class="text-body-secondary">@w.Doppioni doppioni</div> }
+                                    @if (w.Doppioni > 0) { <div class="small text-body-secondary">@w.Doppioni doppioni</div> }
                                 }
                             </td>
-                            <td data-label="Consegna a">@if (w.Indirizzo is { } a) { <code>@a</code> @if (!w.IndirizzoGiusto) { <span class="text-danger"> · diverso</span> } } else { <span>—</span> }</td>
+                            <td data-label="Consegna a">@if (w.Indirizzo is { } a) { <span class="valore-tecnico">@a</span> @if (!w.IndirizzoGiusto) { <span class="text-danger"> · diverso</span> } } else { <span class="non-inserito">—</span> }</td>
                         </tr>
                     }
                 </tbody>
             </table>
         </div>
     }
-    else if (!Model.Verificato) { <p class="small text-body-secondary mb-2">Lo stato nel negozio si legge con «Verifica le connessioni».</p> }
+    else if (!Model.Verificato) { <p class="small text-body-secondary mb-0">Lo stato nel negozio si legge con «Verifica le connessioni».</p> }
     @if (Model.Piattaforme.Any(p => p.Nome == "WooCommerce" && p.Configurato) && Model.IndirizzoWebhookValido && (Model.WebhookNegozio is null || Model.WebhookNegozio.Any(w => !w.InOrdine)))
     {
-        <form asp-action="AllineaWebhook" method="post" onsubmit="return confirm('Il negozio manderà ordini e coupon a @Model.IndirizzoWebhook. Procedere?');">
+        <form asp-action="AllineaWebhook" method="post" class="azioni-modulo" onsubmit="return confirm('Il negozio manderà ordini e coupon a @Model.IndirizzoWebhook. Procedere?');">
             <input type="hidden" name="indirizzo" value="@Model.IndirizzoWebhook" />
-            <button type="submit" class="btn btn-outline-primary btn-sm">Crea o riattiva i webhook</button>
+            <button type="submit" class="btn btn-outline-primary btn-sm">Crea o riattiva i webhook <i class="ri-refresh-line" aria-hidden="true"></i></button>
         </form>
     }
 </section>
 
-<section class="card radius-15 p-3 p-md-4 mt-3">
-    <h2 class="h6 mb-1">Sincronizzazione</h2>
-    <p class="small text-body-secondary mb-3">
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloSincronizzazione">
+    <h2 class="titolo-sezione-profilo" id="titoloSincronizzazione">Sincronizzazione</h2>
+    <p class="descrizione-sezione">
         Importa i coupon partner di WooCommerce e Stripe, crea o collega i collaboratori proprietari dei coupon del vecchio plugin e
         registra le vendite (ordini dall'ultima sincronizzazione meno 7 giorni, anche i rinnovi con attribuzione ereditata) con le
         loro commissioni. I coupon gestiti dal portale non cambiano; le vendite che non si riescono a registrare si riprovano la volta dopo.
     </p>
     @if (Model.MotoreSospeso)
     {
-        <div class="alert alert-warning small">Il motore delle commissioni è sospeso (<code>Motore:Sospeso</code>): ordini e pagamenti dei webhook restano in attesa con i loro dati.</div>
+        <div class="alert alert-warning radius-15 small">Il motore delle commissioni è sospeso (<span class="valore-tecnico">Motore:Sospeso</span>): ordini e pagamenti dei webhook restano in attesa con i loro dati.</div>
     }
-    @if (Model.InCorso is { } inCorso) { <div class="alert alert-info small">Sincronizzazione in corso (@inCorso): attendi che finisca.</div> }
+    @if (Model.InCorso is { } inCorso) { <div class="alert alert-secondary radius-15 small" role="status">Sincronizzazione in corso (@inCorso): attendi che finisca.</div> }
     <div class="d-flex flex-wrap gap-2">
         @foreach (var (ambito, testo) in new[] { (AmbitoSincronizzazione.Tutto, "Sincronizza tutto"), (AmbitoSincronizzazione.Coupon, "Solo coupon"), (AmbitoSincronizzazione.Collaboratori, "Solo collaboratori"), (AmbitoSincronizzazione.Vendite, "Solo vendite") })
         {
@@ -117,16 +136,22 @@
 
 @if (Model.DaRiprovare.Count > 0)
 {
-    <section class="card radius-15 p-3 p-md-4 mt-3">
-        <h2 class="h6 mb-1">Vendite da riprovare</h2>
-        <p class="small text-body-secondary mb-2">Ordini e pagamenti che la sincronizzazione non è riuscita a registrare: si riprovano a ogni sincronizzazione delle vendite.</p>
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloDaRiprovare">
+        <h2 class="titolo-sezione-profilo" id="titoloDaRiprovare">Vendite da riprovare</h2>
+        <p class="descrizione-sezione">Ordini e pagamenti che la sincronizzazione non è riuscita a registrare: si riprovano a ogni sincronizzazione delle vendite.</p>
         <div class="table-responsive">
-            <table class="table table-sm mb-0 align-middle small">
+            <table class="table mb-0 align-middle">
                 <thead><tr><th scope="col">Piattaforma</th><th scope="col">Id</th><th scope="col">Errore</th><th scope="col">Tentativi</th><th scope="col">Ultimo tentativo</th></tr></thead>
                 <tbody>
                     @foreach (var v in Model.DaRiprovare)
                     {
-                        <tr><td>@v.Piattaforma.Nome()</td><td><code>@v.IdEsterno</code></td><td class="text-danger">@v.Errore</td><td>@v.Tentativi</td><td>@v.UltimoTentativoIl.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td></tr>
+                        <tr>
+                            <td data-label="Piattaforma">@v.Piattaforma.Nome()</td>
+                            <td data-label="Id"><span class="valore-tecnico">@v.IdEsterno</span></td>
+                            <td data-label="Errore" class="text-danger">@v.Errore</td>
+                            <td data-label="Tentativi">@v.Tentativi</td>
+                            <td data-label="Ultimo tentativo">@v.UltimoTentativoIl.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</td>
+                        </tr>
                     }
                 </tbody>
             </table>
@@ -134,21 +159,21 @@
     </section>
 }
 
-<section class="card radius-15 p-3 p-md-4 mt-3">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h2 class="h6 mb-0">Ultimi eventi dei webhook</h2>
-        @if (Model.ConteggiEventi.GetValueOrDefault(StatoEvento.InAttesaMotore) is var inAttesa && inAttesa > 0 && !Model.MotoreSospeso)
-        {
-            <form asp-action="ElaboraInAttesa" method="post"><button type="submit" class="btn btn-outline-primary btn-sm">Elabora i @inAttesa eventi in attesa</button></form>
-        }
-        <div class="d-flex flex-wrap gap-1">
-            @foreach (var (stato, n) in Model.ConteggiEventi.OrderBy(x => x.Key)) { <span class="badge @ClasseEvento(stato)">@stato.Nome(): @n</span> }
-        </div>
-    </div>
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloEventi">
+    <h2 class="titolo-sezione-profilo" id="titoloEventi">
+        Ultimi eventi dei webhook
+        <span class="d-flex flex-wrap gap-1">
+            @foreach (var (stato, n) in Model.ConteggiEventi.OrderBy(x => x.Key)) { <span class="badge-stato @ClasseEvento(stato)"><span class="pallino-stato" aria-hidden="true"></span>@stato.Nome(): @n</span> }
+        </span>
+    </h2>
+    @if (Model.ConteggiEventi.GetValueOrDefault(StatoEvento.InAttesaMotore) is var inAttesa && inAttesa > 0 && !Model.MotoreSospeso)
+    {
+        <form asp-action="ElaboraInAttesa" method="post" class="mb-3"><button type="submit" class="btn btn-outline-primary btn-sm">Elabora i @inAttesa eventi in attesa <i class="ri-play-circle-line" aria-hidden="true"></i></button></form>
+    }
     <div class="table-responsive">
-        <table class="table table-sm mb-0 align-middle">
+        <table class="table mb-0 align-middle">
             <thead>
-                <tr><th scope="col">Ricevuto</th><th scope="col">Piattaforma</th><th scope="col">Evento</th><th scope="col">Stato</th><th scope="col">Tentativi</th><th scope="col"></th></tr>
+                <tr><th scope="col">Ricevuto</th><th scope="col">Piattaforma</th><th scope="col">Evento</th><th scope="col">Stato</th><th scope="col">Tentativi</th><th scope="col" class="text-end">Azioni</th></tr>
             </thead>
             <tbody>
                 @if (Model.Eventi.Count == 0)
@@ -160,16 +185,16 @@
                     <tr>
                         <td data-label="Ricevuto">@e.RicevutoIl.ToLocalTime().ToString("dd/MM/yyyy · HH:mm:ss")</td>
                         <td data-label="Piattaforma">@e.Piattaforma.Nome()</td>
-                        <td data-label="Evento"><code>@e.Tipo</code></td>
+                        <td data-label="Evento"><span class="valore-tecnico">@e.Tipo</span></td>
                         <td data-label="Stato">
-                            <span class="badge @ClasseEvento(e.Stato)">@e.Stato.Nome()</span>
-                            @if (e.UltimoErrore is { } err) { <div class="small text-danger">@err</div> }
+                            <span class="badge-stato @ClasseEvento(e.Stato)"><span class="pallino-stato" aria-hidden="true"></span>@e.Stato.Nome()</span>
+                            @if (e.UltimoErrore is { } err) { <div class="small text-danger mt-1">@err</div> }
                         </td>
                         <td data-label="Tentativi">@e.Tentativi</td>
-                        <td class="text-end">
+                        <td data-label="Azioni" class="text-end">
                             @if (e.Stato == StatoEvento.Errore)
                             {
-                                <form asp-action="Riprova" asp-route-id="@e.Id" method="post"><button type="submit" class="btn btn-sm btn-outline-primary">Riprova</button></form>
+                                <form asp-action="Riprova" asp-route-id="@e.Id" method="post"><button type="submit" class="btn btn-sm btn-outline-primary">Riprova <i class="ri-restart-line" aria-hidden="true"></i></button></form>
                             }
                         </td>
                     </tr>

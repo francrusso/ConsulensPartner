@@ -4,37 +4,44 @@
     ViewData["Percorso"] = new List<(string, string?)> { ("Campagne Revolut", Url.Action("Index")) };
     var f = Model.Form;
 }
-<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Nuova campagna Revolut</h1>
 </div>
 
-<div class="row g-3">
-    <div class="col-xl-8">
-        <form asp-action="Nuova" method="post" class="card radius-15 p-3 p-md-4" novalidate>
-            <div asp-validation-summary="All" class="text-danger mb-3" role="alert"></div>
-            <p class="small text-body-secondary">Associa il partner e verifica i prodotti che partecipano all'offerta. I prodotti prova e i piani Consulens sono già precompilati con quelli dell'offerta attuale.</p>
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label for="PartnerId" class="form-label">Partner</label>
-                    <select id="PartnerId" name="PartnerId" class="form-select" required>
-                        <option value="">Scegli…</option>
-                        @foreach (var (id, nome) in Model.Partner)
-                        {
-                            <option value="@id" selected="@(f.PartnerId == id || (f.PartnerId is null && nome.Contains("revolut", StringComparison.OrdinalIgnoreCase)))">@nome</option>
-                        }
-                    </select>
-                    @if (Model.Partner.Count == 0) { <p class="small text-danger mt-1 mb-0">Nessun collaboratore attivo di tipo Partner.</p> }
-                </div>
-                <div class="col-md-6">
-                    <label for="Nome" class="form-label">Nome campagna</label>
-                    <input id="Nome" name="Nome" value="@f.Nome" maxlength="180" class="form-control" required />
-                </div>
-                <partial name="_ProdottiCampagna" model="f" />
+<form asp-action="Nuova" method="post" novalidate>
+    <div asp-validation-summary="All" class="alert alert-danger radius-15" role="alert"></div>
+
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloCampagna">
+        <h2 class="titolo-sezione-profilo" id="titoloCampagna">Campagna</h2>
+        <div class="campi-profilo">
+            <div class="campo-largo">
+                <label for="PartnerId" class="form-label">Partner</label>
+                <select id="PartnerId" name="PartnerId" class="form-select" required>
+                    <option value="">Scegli…</option>
+                    @foreach (var (id, nome) in Model.Partner)
+                    {
+                        <option value="@id" selected="@(f.PartnerId == id || (f.PartnerId is null && nome.Contains("revolut", StringComparison.OrdinalIgnoreCase)))">@nome</option>
+                    }
+                </select>
+                @if (Model.Partner.Count == 0) { <div class="form-text text-danger">Nessun collaboratore attivo di tipo Partner.</div> }
             </div>
-            <div class="d-flex justify-content-end gap-2 mt-4">
-                <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
-                <button type="submit" class="btn btn-primary" disabled="@(Model.Partner.Count == 0)">Crea campagna</button>
+            <div class="campo-largo">
+                <label for="Nome" class="form-label">Nome campagna</label>
+                <input id="Nome" name="Nome" value="@f.Nome" maxlength="180" class="form-control" required />
             </div>
-        </form>
+        </div>
+    </section>
+
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloProdotti">
+        <h2 class="titolo-sezione-profilo" id="titoloProdotti">Prodotti dell'offerta</h2>
+        <p class="descrizione-sezione">Associa il partner e verifica i prodotti che partecipano all'offerta. I prodotti prova e i piani Consulens sono già precompilati con quelli dell'offerta attuale.</p>
+        <div class="campi-profilo">
+            <partial name="_ProdottiCampagna" model="f" />
+        </div>
+    </section>
+
+    <div class="azioni-modulo mb-4">
+        <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+        <button type="submit" class="btn btn-primary" disabled="@(Model.Partner.Count == 0)">Crea campagna</button>
     </div>
-</div>
+</form>

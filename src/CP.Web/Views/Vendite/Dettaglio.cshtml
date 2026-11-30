@@ -11,114 +11,130 @@
         ? $"{r.Valore:0.##}% del totale di riga"
         : r.MesiFatturazione is { } mesi ? $"{r.Valore:N2} × {mesi:0.##}/12" : $"{r.Valore:N2}";
 }
-<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
-    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
-    <span class="badge @(v.Pagabile ? "bg-success" : v.Chiusa ? "bg-secondary" : "bg-warning text-dark")">@Vendita.NomeStato(v.Piattaforma, v.Stato)</span>
-    @if (v.Ricorrente) { <span class="badge bg-light text-dark border">Rinnovo</span> }
+@*
+    Struttura come la scheda del collaboratore: intestazione con ordine, stato e cliente; poi i dati della vendita,
+    i prodotti e le commissioni in sezioni con titolo.
+*@
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Vendita</h1>
 </div>
 
-<div class="row g-3">
-    <div class="col-xl-8 d-grid gap-3 align-content-start">
-        <section class="card radius-15 p-3 p-md-4">
-            <h2 class="h6 mb-3">Vendita</h2>
-            <dl class="row mb-0 small">
-                <div class="col-sm-6"><dt>Cliente</dt><dd>@(v.NomeCliente ?? "—")<br />@v.EmailCliente</dd></div>
-                <div class="col-sm-6"><dt>Data di competenza</dt><dd>@v.DataCompetenza.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</dd></div>
-                <div class="col-sm-6"><dt>Collaboratore</dt><dd>@if (v.CollaboratoreId is { } c) { <a asp-controller="Collaboratori" asp-action="Modifica" asp-route-id="@c">@Model.Collaboratore</a> } else { <span>—</span> }</dd></div>
-                <div class="col-sm-6"><dt>Coupon</dt><dd>@if (Model.Coupon is { } cp) { <a asp-controller="Coupon" asp-action="Modifica" asp-route-id="@cp.Id">@cp.Codice</a> <span class="text-body-secondary">· @cp.Tipo.Nome()</span> @if (v.ViaLink) { <span class="badge bg-light text-dark border">dal link di tracciamento</span> } } else { <span>—</span> }</dd></div>
-                <div class="col-sm-4"><dt>Totale</dt><dd>@v.Totale.ToString("N2") @v.Valuta</dd></div>
-                <div class="col-sm-4"><dt>Prima degli sconti</dt><dd>@v.Lordo.ToString("N2") @v.Valuta</dd></div>
-                <div class="col-sm-4"><dt>Base per le percentuali</dt><dd>@v.Base.ToString("N2") @v.Valuta <span class="text-body-secondary">(senza IVA e spedizione)</span></dd></div>
-                @if (v.QuotaRimborsata > 0)
-                {
-                    <div class="col-12"><dt>Rimborsi</dt><dd class="text-danger">@((v.CentesimiRimborsati / 100m).ToString("N2")) di @((v.CentesimiAddebitati / 100m).ToString("N2")) @v.Valuta (@((v.QuotaRimborsata * 100).ToString("0.#"))%)</dd></div>
-                }
-                @if (v.AttribuzioneManuale is { } m)
-                {
-                    <div class="col-12">
-                        <dt>Attribuzione manuale</dt>
-                        <dd>
-                            Principale: @Model.Nomi.GetValueOrDefault(m.PrincipaleId, "?") · @m.Origine.Nome()
-                            @if (m.Rete.Count > 0) { <span>· rete: @string.Join(", ", m.Rete.Select(id => Model.Nomi.GetValueOrDefault(id, "?")))</span> }
-                        </dd>
-                    </div>
-                }
-                @if (v.Attribuzioni.Count > 0)
-                {
-                    <div class="col-12"><dt>Abbonamento</dt><dd>@foreach (var a in v.Attribuzioni) { <div>Abbonamento #@a.AbbonamentoId · primo ordine #@a.PrimoOrdineId@(a.CodiceCoupon is { } cc ? $" · coupon {cc}" : "")</div> }</dd></div>
-                }
-                @if (v.AbbonamentoStripe is { } sub) { <div class="col-sm-6"><dt>Abbonamento Stripe</dt><dd><code>@sub</code></dd></div> }
-                @if (v.PagamentoStripe is { } pi) { <div class="col-sm-6"><dt>Pagamento Stripe</dt><dd><code>@pi</code></dd></div> }
-            </dl>
-        </section>
-
-        @if (v.Righe.Count > 0)
-        {
-            <section class="card radius-15 p-3 p-md-4">
-                <h2 class="h6 mb-2">Prodotti</h2>
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0 align-middle small">
-                        <thead><tr><th scope="col">Prodotto</th><th scope="col">ID</th><th scope="col" class="text-end">Quantità</th><th scope="col" class="text-end">Totale riga</th><th scope="col">Decorrenza</th></tr></thead>
-                        <tbody>
-                            @foreach (var r in v.Righe)
-                            {
-                                var p = v.Periodi.FirstOrDefault(x => x.ProdottoId == r.ProdottoId && x.VarianteId == r.VarianteId);
-                                <tr>
-                                    <td>@r.Nome</td>
-                                    <td>@r.ProdottoId@(r.VarianteId > 0 ? $" · {r.VarianteId}" : "")</td>
-                                    <td class="text-end">@r.Quantita</td>
-                                    <td class="text-end">@r.Totale.ToString("N2")</td>
-                                    <td>@(p is null ? "—" : $"ogni {p.Mesi} mesi, dal {p.InizioIl[..Math.Min(10, p.InizioIl.Length)]}, rata del {(p.PeriodoIl.Length >= 10 ? p.PeriodoIl[..10] : "?")}")</td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+<div class="scheda-profilo">
+    <div class="card radius-15 p-3 p-md-4 mb-3">
+        <div class="intestazione-scheda">
+            <div class="identita">
+                <span class="icona-scheda" aria-hidden="true"><i class="ri-shopping-bag-3-line"></i></span>
+                <div>
+                    <h2 class="nome-profilo">
+                        @ViewData["Title"]
+                        <span class="badge-stato @(v.Pagabile ? "stato-attivo" : v.Chiusa ? "stato-spento" : "stato-attesa")"><span class="pallino-stato" aria-hidden="true"></span>@Vendita.NomeStato(v.Piattaforma, v.Stato)</span>
+                        @if (v.Ricorrente) { <span class="badge-stato stato-info"><span class="pallino-stato" aria-hidden="true"></span>Rinnovo</span> }
+                    </h2>
+                    <div class="sotto-nome">@(v.NomeCliente ?? v.EmailCliente) · @v.Totale.ToString("N2") @v.Valuta</div>
                 </div>
-            </section>
-        }
-
-        <section class="card radius-15 p-3 p-md-4">
-            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                <h2 class="h6 mb-0">Commissioni</h2>
-                <form asp-action="Ricalcola" asp-route-id="@v.Id" method="post">
-                    <button type="submit" class="btn btn-outline-primary btn-sm"><i class="ri-refresh-line" aria-hidden="true"></i> Ricalcola</button>
-                </form>
             </div>
-            @if (Model.Commissioni.Count == 0) { <p class="small text-body-secondary mb-0">Nessuna commissione per questa vendita.</p> }
-            else
+        </div>
+    </div>
+
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloVendita">
+        <h2 class="titolo-sezione-profilo" id="titoloVendita">Vendita</h2>
+        <dl class="valori-profilo">
+            <div class="campo-largo"><dt>Cliente</dt><dd>@(v.NomeCliente ?? "—")<br />@v.EmailCliente</dd></div>
+            <div><dt>Data di competenza</dt><dd>@v.DataCompetenza.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</dd></div>
+            <div><dt>Collaboratore</dt><dd>@if (v.CollaboratoreId is { } c) { <a asp-controller="Collaboratori" asp-action="Modifica" asp-route-id="@c">@Model.Collaboratore</a> } else { <span class="non-inserito">—</span> }</dd></div>
+            <div class="campo-largo"><dt>Coupon</dt><dd>@if (Model.Coupon is { } cp) { <a asp-controller="Coupon" asp-action="Modifica" asp-route-id="@cp.Id">@cp.Codice</a> <span class="etichetta">· @cp.Tipo.Nome()</span> @if (v.ViaLink) { <span class="badge-stato stato-info"><span class="pallino-stato" aria-hidden="true"></span>dal link di tracciamento</span> } } else { <span class="non-inserito">—</span> }</dd></div>
+            <div><dt>Totale</dt><dd>@v.Totale.ToString("N2") @v.Valuta</dd></div>
+            <div><dt>Prima degli sconti</dt><dd>@v.Lordo.ToString("N2") @v.Valuta</dd></div>
+            <div class="campo-largo"><dt>Base per le percentuali</dt><dd>@v.Base.ToString("N2") @v.Valuta <span class="etichetta">(senza IVA e spedizione)</span></dd></div>
+            @if (v.QuotaRimborsata > 0)
             {
-                <div class="table-responsive">
-                    <table class="table table-sm mb-0 align-middle small">
-                        <thead><tr><th scope="col">Beneficiario</th><th scope="col">Tipo</th><th scope="col">Regola e calcolo</th><th scope="col" class="text-end">Importo</th><th scope="col">Stato</th></tr></thead>
-                        <tbody>
-                            @foreach (var r in Model.Commissioni)
-                            {
-                                var k = r.Commissione;
-                                <tr class="@(k.EliminataIl is not null ? "text-decoration-line-through text-body-secondary" : "")">
-                                    <td>
-                                        @if (Utente.Ha(PermessoStaff.Commissioni)) { <a asp-controller="Commissioni" asp-action="Modifica" asp-route-id="@k.Id">@r.Beneficiario</a> } else { @r.Beneficiario }
-                                    </td>
-                                    <td>@k.Tipo.Nome()@(k.Manuale && k.Tipo != TipoCommissione.Manuale ? " · manuale" : "")</td>
-                                    <td>
-                                        @if (k.Dettaglio is { } d)
-                                        {
-                                            <div>@(d.NomeRegola ?? "—") · @d.Fase.Nome()@(d.Origine is { } o ? $" · {o.Nome()}" : "")</div>
-                                            @foreach (var riga in d.Righe)
-                                            {
-                                                <div class="text-body-secondary">@riga.Prodotto: @riga.Quantita × @riga.ImportoUnitario.ToString("N2") (@Formula(riga)), @riga.Fase.Nome()</div>
-                                            }
-                                        }
-                                        @if (k.Motivo is { } motivo) { <div class="text-body-secondary fst-italic">@motivo</div> }
-                                    </td>
-                                    <td class="text-end text-nowrap">@k.Importo.ToString("N2") @k.Valuta</td>
-                                    <td><partial name="~/Views/Commissioni/_StatoCommissione.cshtml" model="k" /></td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                <div class="campo-largo"><dt>Rimborsi</dt><dd><span class="badge-stato stato-errore"><span class="pallino-stato" aria-hidden="true"></span>@((v.CentesimiRimborsati / 100m).ToString("N2")) di @((v.CentesimiAddebitati / 100m).ToString("N2")) @v.Valuta (@((v.QuotaRimborsata * 100).ToString("0.#"))%)</span></dd></div>
+            }
+            @if (v.AttribuzioneManuale is { } m)
+            {
+                <div class="campo-intero">
+                    <dt>Attribuzione manuale</dt>
+                    <dd>
+                        Principale: @Model.Nomi.GetValueOrDefault(m.PrincipaleId, "?") · @m.Origine.Nome()
+                        @if (m.Rete.Count > 0) { <span>· rete: @string.Join(", ", m.Rete.Select(id => Model.Nomi.GetValueOrDefault(id, "?")))</span> }
+                    </dd>
                 </div>
             }
-            <p class="small text-body-secondary mt-2 mb-0">Il ricalcolo rifà solo le commissioni automatiche ancora in attesa: quelle approvate, pagate o corrette a mano restano.</p>
+            @if (v.Attribuzioni.Count > 0)
+            {
+                <div class="campo-intero"><dt>Abbonamento</dt><dd>@foreach (var a in v.Attribuzioni) { <div>Abbonamento #@a.AbbonamentoId · primo ordine #@a.PrimoOrdineId@(a.CodiceCoupon is { } cc ? $" · coupon {cc}" : "")</div> }</dd></div>
+            }
+            @if (v.AbbonamentoStripe is { } sub) { <div class="campo-largo"><dt>Abbonamento Stripe</dt><dd><span class="valore-tecnico">@sub</span></dd></div> }
+            @if (v.PagamentoStripe is { } pi) { <div class="campo-largo"><dt>Pagamento Stripe</dt><dd><span class="valore-tecnico">@pi</span></dd></div> }
+        </dl>
+    </section>
+
+    @if (v.Righe.Count > 0)
+    {
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloProdotti">
+            <h2 class="titolo-sezione-profilo" id="titoloProdotti">Prodotti</h2>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle">
+                    <thead><tr><th scope="col">Prodotto</th><th scope="col">ID</th><th scope="col" class="text-end">Quantità</th><th scope="col" class="text-end">Totale riga</th><th scope="col">Decorrenza</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in v.Righe)
+                        {
+                            var p = v.Periodi.FirstOrDefault(x => x.ProdottoId == r.ProdottoId && x.VarianteId == r.VarianteId);
+                            <tr>
+                                <td>@r.Nome</td>
+                                <td><span class="valore-tecnico">@r.ProdottoId@(r.VarianteId > 0 ? $" · {r.VarianteId}" : "")</span></td>
+                                <td class="text-end">@r.Quantita</td>
+                                <td class="text-end text-nowrap">@r.Totale.ToString("N2")</td>
+                                <td>@(p is null ? "—" : $"ogni {p.Mesi} mesi, dal {p.InizioIl[..Math.Min(10, p.InizioIl.Length)]}, rata del {(p.PeriodoIl.Length >= 10 ? p.PeriodoIl[..10] : "?")}")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </section>
-    </div>
+    }
+
+    <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloCommissioni">
+        <h2 class="titolo-sezione-profilo" id="titoloCommissioni">
+            Commissioni
+            <form asp-action="Ricalcola" asp-route-id="@v.Id" method="post" class="m-0">
+                <button type="submit" class="btn btn-outline-primary btn-sm">Ricalcola <i class="ri-refresh-line" aria-hidden="true"></i></button>
+            </form>
+        </h2>
+        <p class="descrizione-sezione">Il ricalcolo rifà solo le commissioni automatiche ancora in attesa: quelle approvate, pagate o corrette a mano restano.</p>
+        @if (Model.Commissioni.Count == 0) { <p class="non-inserito mb-0">Nessuna commissione per questa vendita.</p> }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle">
+                    <thead><tr><th scope="col">Beneficiario</th><th scope="col">Tipo</th><th scope="col">Regola e calcolo</th><th scope="col" class="text-end">Importo</th><th scope="col">Stato</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in Model.Commissioni)
+                        {
+                            var k = r.Commissione;
+                            <tr class="@(k.EliminataIl is not null ? "text-decoration-line-through text-body-secondary" : "")">
+                                <td>
+                                    @if (Utente.Ha(PermessoStaff.Commissioni)) { <a class="customer-name" asp-controller="Commissioni" asp-action="Modifica" asp-route-id="@k.Id"><i class="ri-money-euro-circle-line" aria-hidden="true"></i><span>@r.Beneficiario</span></a> } else { @r.Beneficiario }
+                                </td>
+                                <td>@k.Tipo.Nome()@(k.Manuale && k.Tipo != TipoCommissione.Manuale ? " · manuale" : "")</td>
+                                <td>
+                                    @if (k.Dettaglio is { } d)
+                                    {
+                                        <div>@(d.NomeRegola ?? "—") · @d.Fase.Nome()@(d.Origine is { } o ? $" · {o.Nome()}" : "")</div>
+                                        @foreach (var riga in d.Righe)
+                                        {
+                                            <div class="small text-body-secondary">@riga.Prodotto: @riga.Quantita × @riga.ImportoUnitario.ToString("N2") (@Formula(riga)), @riga.Fase.Nome()</div>
+                                        }
+                                    }
+                                    @if (k.Motivo is { } motivo) { <div class="small text-body-secondary fst-italic">@motivo</div> }
+                                </td>
+                                <td class="text-end text-nowrap">@k.Importo.ToString("N2") @k.Valuta</td>
+                                <td><partial name="~/Views/Commissioni/_StatoCommissione.cshtml" model="k" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
 </div>

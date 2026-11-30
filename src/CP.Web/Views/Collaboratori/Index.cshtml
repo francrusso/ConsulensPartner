@@ -48,12 +48,13 @@
                     <th scope="col">Contratti</th>
                     <th scope="col">Accesso al portale</th>
                     <th scope="col">Stato</th>
+                    <th scope="col" class="text-end">Azioni</th>
                 </tr>
             </thead>
             <tbody>
                 @if (Model.Righe.Count == 0)
                 {
-                    <tr><td colspan="6" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-team-line"></i></span><div>Nessun collaboratore</div></td></tr>
+                    <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-team-line"></i></span><div>Nessun collaboratore</div></td></tr>
                 }
                 @foreach (var r in Model.Righe)
                 {
@@ -68,10 +69,15 @@
                         <td data-label="Contratti">@r.Contratti</td>
                         <td data-label="Accesso al portale">
                             @if (r.Accesso is { } a) { <partial name="~/Views/Utenti/_StatoAccesso.cshtml" model="a" /> }
-                            else { <span class="text-body-secondary">Nessuno</span> }
+                            else { <span class="non-inserito">Nessuno</span> }
                         </td>
                         <td data-label="Stato">
-                            @if (c.Attivo) { <span class="badge bg-success">Attivo</span> } else { <span class="badge bg-secondary">Sospeso</span> }
+                            <span class="badge-stato @(c.Attivo ? "stato-attivo" : "stato-spento")"><span class="pallino-stato" aria-hidden="true"></span>@(c.Attivo ? "Attivo" : "Sospeso")</span>
+                        </td>
+                        <td data-label="Azioni">
+                            <div class="customer-actions justify-content-end">
+                                <a asp-action="Modifica" asp-route-id="@c.Id" title="Apri la scheda" aria-label="Apri la scheda di @c.Nome"><i class="ri-eye-line" aria-hidden="true"></i></a>
+                            </div>
                         </td>
                     </tr>
                 }

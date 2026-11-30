@@ -13,7 +13,7 @@
 <tr class="riga-prodotto" data-riga>
     <td>
         <strong data-etichetta>@r.NomeProdotto@(string.IsNullOrWhiteSpace(r.NomeVariante) ? "" : " · " + r.NomeVariante)</strong>
-        <div class="small text-body-secondary" data-dettagli>
+        <div class="etichetta" data-dettagli>
             ID @r.ProdottoId@(r.VarianteId is { } v ? $" · variante {v}" : "")
             @if (automatica) { <span> · fatturazione automatica: @string.Join(", ", varianti.Select(x => $"{x.Etichetta} ({x.Mesi.ToString("0.##", it)} mesi)"))</span> }
             @if (!string.IsNullOrWhiteSpace(r.ServizioNome)) { <span> · @r.ServizioNome</span> }

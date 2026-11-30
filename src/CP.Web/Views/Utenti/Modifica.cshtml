@@ -1,58 +1,93 @@
 @model ModificaStaffViewModel
 @{
     ViewData["Title"] = Model.Form.Nome;
+    var disattivato = Model.Stato == StatoAccesso.Disattivato;
+    var ruolo = Model.Form.Amministratore ? "Super amministratore" : Model.Form.Funzione?.Nome() ?? "Staff";
 }
-<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
-    <h1 class="titolo-pagina mb-0">@Model.Form.Nome</h1>
-    <partial name="_StatoAccesso" model="Model.Stato" />
+@*
+    Struttura come la scheda della persona di ConsulensHr: intestazione con nome, stato e azioni sull'accesso;
+    i campi in sezioni con titolo; sotto, email di accesso e ultimo accesso.
+*@
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">Utente dello staff</h1>
 </div>
 
-<div class="row g-3">
-    <div class="col-xl-8">
-        <div class="card radius-15 p-3 p-md-4">
-            <form asp-action="Modifica" asp-route-id="@Model.Id" method="post" novalidate>
-                <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
-                <partial name="_CampiStaff" model="(Model.Form, false, Model.SeStesso)" />
-                <p class="small text-body-secondary mt-4 mb-0">Salvando, le sessioni aperte di questo utente si chiudono entro 5 minuti: al prossimo accesso vede i permessi nuovi.</p>
-                <div class="d-flex justify-content-end gap-2 mt-3">
-                    <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
-                    <button type="submit" class="btn btn-primary">Salva</button>
+<div class="scheda-profilo">
+    <div class="card radius-15 p-3 p-md-4 mb-3">
+        <div class="intestazione-scheda">
+            <div class="identita">
+                <span class="icona-scheda" aria-hidden="true"><i class="@(Model.Form.Amministratore ? "ri-user-star-line" : "ri-user-line")"></i></span>
+                <div>
+                    <h2 class="nome-profilo">
+                        @Model.Form.Nome
+                        <partial name="_StatoAccesso" model="Model.Stato" />
+                    </h2>
+                    <div class="sotto-nome">@ruolo · @Model.Form.Email</div>
                 </div>
-            </form>
-        </div>
-    </div>
-    <div class="col-xl-4 d-grid gap-3 align-content-start">
-        <section class="card radius-15 p-3 p-md-4">
-            <h2 class="h6 mb-3">Email di accesso</h2>
-            <form asp-action="CambiaEmail" asp-route-id="@Model.Id" method="post" class="d-grid gap-2">
-                <label for="nuovaEmail" class="form-label mb-0">Nuova email</label>
-                <input id="nuovaEmail" name="email" type="email" class="form-control" value="@Model.Form.Email" required maxlength="256" />
-                <p class="small text-body-secondary mb-0">Vale subito; l'utente riceve un avviso al nuovo indirizzo.</p>
-                <div><button type="submit" class="btn btn-outline-primary">Cambia email</button></div>
-            </form>
-        </section>
-        <section class="card radius-15 p-3 p-md-4">
-            <h2 class="h6 mb-2">Accesso</h2>
-            <p class="small text-body-secondary mb-3">
-                Ultimo accesso: @(Model.UltimoAccessoIl is { } u ? u.ToLocalTime().ToString("dd/MM/yyyy · HH:mm") : "mai")
-            </p>
+            </div>
             @if (!Model.SeStesso)
             {
-                <div class="d-flex flex-wrap gap-2">
+                <div class="azioni-scheda">
                     <form asp-action="CambiaStato" asp-route-id="@Model.Id" method="post"
-                          onsubmit="return confirm('@(Model.Stato == StatoAccesso.Disattivato ? "Riattivare" : "Disattivare") questo accesso?');">
-                        <button type="submit" class="btn btn-outline-secondary">@(Model.Stato == StatoAccesso.Disattivato ? "Riattiva" : "Disattiva")</button>
+                          onsubmit="return confirm('@(disattivato ? "Riattivare" : "Disattivare") questo accesso?');">
+                        @if (disattivato)
+                        {
+                            <button type="submit" class="btn btn-outline-primary btn-sm">Riattiva <i class="ri-user-follow-line" aria-hidden="true"></i></button>
+                        }
+                        else
+                        {
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">Disattiva <i class="ri-user-forbid-line" aria-hidden="true"></i></button>
+                        }
                     </form>
                     <form asp-action="Elimina" asp-route-id="@Model.Id" method="post"
                           onsubmit="return confirm('Eliminare definitivamente questo utente? Il registro attività conserva le sue azioni.');">
-                        <button type="submit" class="btn btn-outline-danger">Elimina</button>
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Elimina <i class="ri-delete-bin-line" aria-hidden="true"></i></button>
                     </form>
                 </div>
             }
-            else
-            {
-                <p class="small mb-0">È il tuo accesso: non puoi disattivarlo né eliminarlo.</p>
-            }
-        </section>
+        </div>
+    </div>
+
+    <form asp-action="Modifica" asp-route-id="@Model.Id" method="post" novalidate>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger radius-15" role="alert"></div>
+        <partial name="_CampiStaff" model="(Model.Form, false, Model.SeStesso)" />
+        <div class="azioni-modulo mb-4">
+            <span class="form-text me-auto">Salvando, le sessioni aperte di questo utente si chiudono entro 5 minuti: al prossimo accesso vede i permessi nuovi.</span>
+            <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+            <button type="submit" class="btn btn-primary">Salva <i class="ri-save-line" aria-hidden="true"></i></button>
+        </div>
+    </form>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <section class="card radius-15 p-3 p-md-4 mb-0 h-100 sezione-profilo" aria-labelledby="titoloEmailAccesso">
+                <h2 class="titolo-sezione-profilo" id="titoloEmailAccesso">Email di accesso</h2>
+                <form asp-action="CambiaEmail" asp-route-id="@Model.Id" method="post">
+                    <div class="campi-profilo">
+                        <div class="campo-intero">
+                            <label for="nuovaEmail" class="form-label">Nuova email</label>
+                            <input id="nuovaEmail" name="email" type="email" class="form-control" value="@Model.Form.Email" required maxlength="256" aria-describedby="notaNuovaEmail" />
+                            <div class="form-text" id="notaNuovaEmail">Vale subito; l'utente riceve un avviso al nuovo indirizzo.</div>
+                        </div>
+                    </div>
+                    <div class="azioni-modulo">
+                        <button type="submit" class="btn btn-outline-primary">Cambia email <i class="ri-mail-line" aria-hidden="true"></i></button>
+                    </div>
+                </form>
+            </section>
+        </div>
+        <div class="col-lg-6">
+            <section class="card radius-15 p-3 p-md-4 mb-0 h-100 sezione-profilo" aria-labelledby="titoloAccesso">
+                <h2 class="titolo-sezione-profilo" id="titoloAccesso">Accesso</h2>
+                @if (Model.SeStesso)
+                {
+                    <p class="descrizione-sezione">È il tuo accesso: non puoi disattivarlo né eliminarlo.</p>
+                }
+                <dl class="valori-profilo">
+                    <div class="campo-largo"><dt>Stato</dt><dd><partial name="_StatoAccesso" model="Model.Stato" /></dd></div>
+                    <div class="campo-largo"><dt>Ultimo accesso</dt><dd>@(Model.UltimoAccessoIl is { } u ? u.ToLocalTime().ToString("dd/MM/yyyy · HH:mm") : "mai")</dd></div>
+                </dl>
+            </section>
+        </div>
     </div>
 </div>

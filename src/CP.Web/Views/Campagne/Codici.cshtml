@@ -10,7 +10,10 @@
 }
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Prove e acquisti · @c.Nome</h1>
-    <span class="small text-body-secondary">@Model.Totale.ToString("N0") codici</span>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="etichetta">@Model.Totale.ToString("N0") codici</span>
+        <a asp-action="EsportaAcquisti" asp-route-id="@c.Id" asp-route-lottoId="@Model.LottoId" asp-route-piano="@Model.Piano" asp-route-eliminati="@Model.Eliminati" class="btn btn-outline-primary btn-sm">Esporta acquisti (EN) <i class="ri-download-2-line" aria-hidden="true"></i></a>
+    </div>
 </div>
 
 <section class="customer-directory">
@@ -46,27 +49,24 @@
             <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Filtra <i class="ri-filter-3-line" aria-hidden="true"></i></button></div>
         </div>
     </form>
-    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
-        <p class="small text-body-secondary mb-0">Un codice è usato quando ha un ordine di prova, anche in attesa di pagamento. Le prove partono alla conferma dell'ordine; aggiorna gli utilizzi dei lotti per vedere inizio e fine.</p>
-        <a asp-action="EsportaAcquisti" asp-route-id="@c.Id" asp-route-lottoId="@Model.LottoId" asp-route-piano="@Model.Piano" asp-route-eliminati="@Model.Eliminati" class="btn btn-outline-primary btn-sm"><i class="ri-download-2-line" aria-hidden="true"></i> Esporta acquisti (EN)</a>
-    </div>
+    <p class="descrizione-sezione mt-0 mb-3">Un codice è usato quando ha un ordine di prova, anche in attesa di pagamento. Le prove partono alla conferma dell'ordine; aggiorna gli utilizzi dei lotti per vedere inizio e fine.</p>
 
-    <div class="card radius-15 table-responsive p-1 customer-results">
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
         <table class="table mb-0 align-middle small">
             <thead>
                 <tr><th scope="col">Cliente / codice</th><th scope="col">Ordine prova</th><th scope="col">Fine prova</th><th scope="col">Apertura</th><th scope="col">Ordine piano</th><th scope="col">Stato</th><th scope="col">Azioni</th></tr>
             </thead>
             <tbody>
-                @if (Model.Righe.Count == 0) { <tr><td colspan="7" class="elenco-vuoto"><div>Nessun codice</div></td></tr> }
+                @if (Model.Righe.Count == 0) { <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-coupon-2-line"></i></span><div>Nessun codice</div></td></tr> }
                 @foreach (var r in Model.Righe)
                 {
                     var k = r.Codice;
                     var u = k.Utilizzo;
-                    <tr>
+                    <tr class="customer-result-row">
                         <td data-label="Cliente / codice">
-                            <strong>@(u.ClienteNome.Length > 0 ? u.ClienteNome : u.ClienteId > 0 ? $"Cliente #{u.ClienteId}" : "Non assegnato")</strong>
+                            <span class="customer-name"><i class="ri-user-line" aria-hidden="true"></i><span>@(u.ClienteNome.Length > 0 ? u.ClienteNome : u.ClienteId > 0 ? $"Cliente #{u.ClienteId}" : "Non assegnato")</span></span>
                             <div>
-                                <code>@(r.Testo ?? k.Etichetta)</code>
+                                <span class="valore-tecnico">@(r.Testo ?? k.Etichetta)</span>
                                 @if (r.Testo is { } testo) { <button type="button" class="btn btn-link btn-sm p-0 ms-1" data-copia="@testo" title="Copia il codice"><i class="ri-file-copy-line" aria-hidden="true"></i><span class="visually-hidden">Copia</span></button> }
                             </div>
                             <div class="text-body-secondary">@(r.Lotto.Piano?.Nome() ?? "Lotto precedente")@(k.Nota.Length > 0 ? $" · {k.Nota}" : "")</div>
@@ -76,7 +76,7 @@
                         <td data-label="Apertura">@(u.AperturaInclusa ? "Inclusa" : u.AperturaPagata ? "Pagata" : u.TipoRichiesta.Length > 0 ? u.TipoRichiesta : "—")</td>
                         <td data-label="Ordine piano">@(u.OrdinePianoId > 0 ? $"#{u.OrdinePianoId}{(u.PianoPagato ? " · pagato" : "")}" : "—")</td>
                         <td data-label="Stato">
-                            <span class="badge bg-light text-dark border">@u.Stato(adesso)</span>@if (!k.Attivo || k.Eliminato) { <div class="text-body-secondary">@k.StatoElemento()</div> }
+                            <span class="badge-stato stato-info"><span class="pallino-stato" aria-hidden="true"></span>@u.Stato(adesso)</span>@if (!k.Attivo || k.Eliminato) { <div class="text-body-secondary">@k.StatoElemento()</div> }
                             @if (k.TagCliente == StatoTagCliente.Assegnato) { <div class="text-body-secondary" title="Tag Revolut su ActiveCampaign">Tag Revolut assegnato</div> }
                             else if (k.TagCliente == StatoTagCliente.DaAssegnare) { <div class="@(k.ErroreTag is null ? "text-body-secondary" : "text-danger")" title="@k.ErroreTag">Tag Revolut in attesa@(k.ErroreTag is null ? "" : $" ({k.TentativiTag} tentativi)")</div> }
                         </td>

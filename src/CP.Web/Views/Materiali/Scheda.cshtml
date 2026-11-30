@@ -5,77 +5,124 @@
     var f = Model.Form;
     ViewData["Title"] = nuovo ? "Nuovo materiale" : f.Titolo;
 }
-<div class="breadcrumb-titolo mb-3"><h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1></div>
+@*
+    Struttura come la scheda del collaboratore: intestazione con titolo, stato e azioni; campi in sezioni con titolo.
+*@
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">@(nuovo ? ViewData["Title"] : "Scheda materiale")</h1>
+</div>
 
-<form asp-action="@(nuovo ? "Nuovo" : "Modifica")" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="card radius-15 p-3 p-md-4" novalidate>
-    <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
-    <div class="row g-3">
-        <div class="col-md-6">
-            <label for="Titolo" class="form-label">Titolo</label>
-            <input id="Titolo" name="Titolo" value="@f.Titolo" class="form-control" required maxlength="220" />
-            @Html.ValidationMessage("Titolo", new { @class = "text-danger" })
+<div class="scheda-profilo">
+    @if (!nuovo)
+    {
+        <div class="card radius-15 p-3 p-md-4 mb-3">
+            <div class="intestazione-scheda">
+                <div class="identita">
+                    <span class="icona-scheda" aria-hidden="true"><i class="@(Model.File is null ? "ri-links-line" : "ri-file-line")"></i></span>
+                    <div>
+                        <h2 class="nome-profilo">
+                            @f.Titolo
+                            <span class="badge-stato @(f.Attivo ? "stato-attivo" : "stato-spento")"><span class="pallino-stato" aria-hidden="true"></span>@(f.Attivo ? "Visibile" : "Nascosto")</span>
+                        </h2>
+                        <div class="sotto-nome">@f.Categoria@(string.IsNullOrWhiteSpace(f.Versione) ? "" : " · " + f.Versione)</div>
+                    </div>
+                </div>
+                <div class="azioni-scheda">
+                    @if (Model.File is not null)
+                    {
+                        <a asp-controller="Documenti" asp-action="Materiale" asp-route-id="@Model.Id" class="btn btn-outline-primary btn-sm">Scarica <i class="ri-download-line" aria-hidden="true"></i></a>
+                    }
+                    <form asp-action="Elimina" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Eliminare il materiale? Il file viene tolto dall\'archivio.');">
+                        <button type="submit" class="btn btn-outline-danger btn-sm">Elimina materiale <i class="ri-delete-bin-line" aria-hidden="true"></i></button>
+                    </form>
+                </div>
+            </div>
         </div>
-        <div class="col-md-3">
-            <label for="Categoria" class="form-label">Categoria</label>
-            <input id="Categoria" name="Categoria" value="@f.Categoria" class="form-control" list="categorieMateriali" required maxlength="80" />
-            <datalist id="categorieMateriali">@foreach (var c in Model.Categorie) { <option value="@c"></option> }</datalist>
-            @Html.ValidationMessage("Categoria", new { @class = "text-danger" })
-        </div>
-        <div class="col-md-3">
-            <label for="Versione" class="form-label">Versione</label>
-            <input id="Versione" name="Versione" value="@f.Versione" class="form-control" maxlength="80" />
-        </div>
-        <div class="col-12">
-            <label for="Descrizione" class="form-label">Descrizione</label>
-            <textarea id="Descrizione" name="Descrizione" class="form-control" rows="2">@f.Descrizione</textarea>
-        </div>
-        <div class="col-md-4">
-            <label for="Visibilita" class="form-label">Chi lo vede</label>
-            <select id="Visibilita" name="Visibilita" class="form-select">
-                @foreach (var v in Enum.GetValues<VisibilitaMateriale>()) { <option value="@v" selected="@(f.Visibilita == v)">@v.Nome()</option> }
-            </select>
-        </div>
-        <div class="col-md-8" data-solo-selezionati>
-            <label for="Destinatari" class="form-label">Collaboratori</label>
-            <select id="Destinatari" name="Destinatari" class="form-select select-destinatari" multiple>
-                @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@f.Destinatari.Contains(id)">@nome</option> }
-            </select>
-        </div>
-        <div class="col-12">
-            <span class="form-label d-block">Contenuto</span>
-            <div class="d-flex gap-4">
+    }
+
+    <form asp-action="@(nuovo ? "Nuovo" : "Modifica")" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" novalidate>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger radius-15" role="alert"></div>
+
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloMateriale">
+            <h2 class="titolo-sezione-profilo" id="titoloMateriale">Materiale</h2>
+            <div class="campi-profilo">
+                <div class="campo-largo">
+                    <label for="Titolo" class="form-label">Titolo</label>
+                    <input id="Titolo" name="Titolo" value="@f.Titolo" class="form-control" required maxlength="220" />
+                    @Html.ValidationMessage("Titolo", new { @class = "text-danger" })
+                </div>
+                <div>
+                    <label for="Categoria" class="form-label">Categoria</label>
+                    <input id="Categoria" name="Categoria" value="@f.Categoria" class="form-control" list="categorieMateriali" required maxlength="80" />
+                    <datalist id="categorieMateriali">@foreach (var c in Model.Categorie) { <option value="@c"></option> }</datalist>
+                    @Html.ValidationMessage("Categoria", new { @class = "text-danger" })
+                </div>
+                <div>
+                    <label for="Versione" class="form-label">Versione</label>
+                    <input id="Versione" name="Versione" value="@f.Versione" class="form-control" maxlength="80" />
+                </div>
+                <div class="campo-intero">
+                    <label for="Descrizione" class="form-label">Descrizione</label>
+                    <textarea id="Descrizione" name="Descrizione" class="form-control" rows="2">@f.Descrizione</textarea>
+                </div>
+            </div>
+        </section>
+
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloContenuto">
+            <h2 class="titolo-sezione-profilo" id="titoloContenuto">Contenuto</h2>
+            <div class="d-flex gap-4 mb-3" role="radiogroup" aria-labelledby="titoloContenuto">
                 <div class="form-check"><input class="form-check-input" type="radio" name="Risorsa" id="risorsaFile" value="file" checked="@(f.Risorsa != "link")" /><label class="form-check-label" for="risorsaFile">File</label></div>
                 <div class="form-check"><input class="form-check-input" type="radio" name="Risorsa" id="risorsaLink" value="link" checked="@(f.Risorsa == "link")" /><label class="form-check-label" for="risorsaLink">Link</label></div>
             </div>
-        </div>
-        <div class="col-md-8" data-risorsa="file">
-            @if (Model.File is { } file) { <p class="small mb-1">Attuale: <a asp-controller="Documenti" asp-action="Materiale" asp-route-id="@Model.Id">@file.NomeOriginale</a>. Un file nuovo lo sostituisce.</p> }
-            <input type="file" name="file" accept="@FormatiMateriale.Accettati" class="form-control" aria-label="File del materiale" />
-            <p class="small text-body-secondary mt-1 mb-0">PDF, Word, Excel, PowerPoint, ZIP, PNG, JPG o WEBP, al massimo 25 MB.</p>
-        </div>
-        <div class="col-md-8" data-risorsa="link">
-            <label for="Link" class="form-label">Link (https)</label>
-            <input id="Link" name="Link" type="url" value="@f.Link" class="form-control" placeholder="https://" />
-        </div>
-        <div class="col-12">
-            <div class="form-check form-switch">
-                <input class="form-check-input" type="checkbox" role="switch" id="Attivo" name="Attivo" value="true" checked="@f.Attivo" />
-                <label class="form-check-label" for="Attivo">Visibile ai collaboratori</label>
+            <div class="campi-profilo">
+                <div class="campo-largo" data-risorsa="file">
+                    @if (Model.File is { } file)
+                    {
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <span class="etichetta">Attuale:</span>
+                            <a class="documento-file" asp-controller="Documenti" asp-action="Materiale" asp-route-id="@Model.Id"><i class="ri-file-line" aria-hidden="true"></i> @file.NomeOriginale</a>
+                        </div>
+                    }
+                    <input type="file" name="file" accept="@FormatiMateriale.Accettati" class="form-control" aria-label="File del materiale" aria-describedby="notaFile" />
+                    <div class="form-text" id="notaFile">PDF, Word, Excel, PowerPoint, ZIP, PNG, JPG o WEBP, al massimo 25 MB.@(Model.File is null ? "" : " Un file nuovo sostituisce quello attuale.")</div>
+                </div>
+                <div class="campo-largo" data-risorsa="link">
+                    <label for="Link" class="form-label">Link (https)</label>
+                    <input id="Link" name="Link" type="url" value="@f.Link" class="form-control" placeholder="https://" />
+                </div>
             </div>
-        </div>
-    </div>
-    <div class="d-flex justify-content-end gap-2 mt-4">
-        <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
-        <button type="submit" class="btn btn-primary">@(nuovo ? "Crea materiale" : "Salva")</button>
-    </div>
-</form>
+        </section>
 
-@if (!nuovo)
-{
-    <form asp-action="Elimina" asp-route-id="@Model.Id" method="post" class="mt-3 text-end" onsubmit="return confirm('Eliminare il materiale? Il file viene tolto dall\'archivio.');">
-        <button type="submit" class="btn btn-outline-danger">Elimina materiale</button>
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloVisibilita">
+            <h2 class="titolo-sezione-profilo" id="titoloVisibilita">Visibilità</h2>
+            <div class="campi-profilo">
+                <div>
+                    <label for="Visibilita" class="form-label">Chi lo vede</label>
+                    <select id="Visibilita" name="Visibilita" class="form-select">
+                        @foreach (var v in Enum.GetValues<VisibilitaMateriale>()) { <option value="@v" selected="@(f.Visibilita == v)">@v.Nome()</option> }
+                    </select>
+                </div>
+                <div class="campo-largo" data-solo-selezionati>
+                    <label for="Destinatari" class="form-label">Collaboratori</label>
+                    <select id="Destinatari" name="Destinatari" class="form-select select-destinatari" multiple>
+                        @foreach (var (id, nome) in Model.Collaboratori) { <option value="@id" selected="@f.Destinatari.Contains(id)">@nome</option> }
+                    </select>
+                </div>
+                <div class="campo-intero">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="Attivo" name="Attivo" value="true" checked="@f.Attivo" />
+                        <label class="form-check-label" for="Attivo">Visibile ai collaboratori</label>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <div class="azioni-modulo mb-4">
+            <a asp-action="Index" class="btn btn-outline-secondary">Annulla</a>
+            <button type="submit" class="btn btn-primary">@(nuovo ? "Crea materiale" : "Salva")</button>
+        </div>
     </form>
-}
+</div>
 
 @section Scripts {
     <script>

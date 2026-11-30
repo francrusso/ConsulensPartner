@@ -6,7 +6,7 @@
 }
 <div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Contratti</h1>
-    <a asp-controller="RegoleEconomiche" asp-action="Index" class="btn btn-outline-primary"><i class="ri-percent-line" aria-hidden="true"></i> Regole economiche</a>
+    <a asp-controller="RegoleEconomiche" asp-action="Index" class="btn btn-outline-primary btn-sm">Regole economiche <i class="ri-percent-line" aria-hidden="true"></i></a>
 </div>
 
 <section class="customer-directory">
@@ -37,7 +37,7 @@
     </form>
     <partial name="_ChipRicerca" />
 
-    <div class="card radius-15 table-responsive p-1 customer-results">
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
         <table class="table mb-0 align-middle">
             <thead>
                 <tr>
@@ -59,15 +59,15 @@
                 @foreach (var r in Model.Righe)
                 {
                     var c = r.Contratto;
-                    <tr>
-                        <td data-label="Numero"><a asp-action="Modifica" asp-route-id="@c.Id">@c.Numero</a></td>
+                    <tr class="customer-result-row">
+                        <td data-label="Numero"><a class="customer-name" asp-action="Modifica" asp-route-id="@c.Id"><i class="ri-file-text-line" aria-hidden="true"></i><span>@c.Numero</span></a></td>
                         <td data-label="Collaboratore"><a asp-controller="Collaboratori" asp-action="Modifica" asp-route-id="@c.CollaboratoreId">@r.Collaboratore</a></td>
                         <td data-label="Tipo">@c.Tipo</td>
-                        <td data-label="Regola">@(r.Regola ?? "—")</td>
+                        <td data-label="Regola">@if (r.Regola is { } regola) { @regola } else { <span class="non-inserito">—</span> }</td>
                         <td data-label="Decorrenza">@c.DecorrenzaIl.ToString("dd/MM/yyyy")</td>
-                        <td data-label="Scadenza">@(c.ScadenzaIl?.ToString("dd/MM/yyyy") ?? "—")@if (c.RinnovoTacito) { <span class="small text-body-secondary"> · tacito</span> }</td>
+                        <td data-label="Scadenza">@(c.ScadenzaIl?.ToString("dd/MM/yyyy") ?? "—")@if (c.RinnovoTacito) { <span class="etichetta"> · tacito</span> }</td>
                         <td data-label="Stato"><partial name="_StatoContratto" model="c.StatoEffettivo(adesso)" /></td>
-                        <td data-label="PDF">@if (c.FileFirmato is not null) { <a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@c.Id" title="Scarica il PDF firmato"><i class="ri-file-pdf-2-line" aria-hidden="true"></i><span class="visually-hidden">Scarica</span></a> } else { <span class="text-body-secondary">—</span> }</td>
+                        <td data-label="PDF">@if (c.FileFirmato is not null) { <span class="customer-actions justify-content-start"><a asp-controller="Documenti" asp-action="Contratto" asp-route-id="@c.Id" title="Scarica il PDF firmato"><i class="ri-file-pdf-2-line" aria-hidden="true"></i><span class="visually-hidden">Scarica</span></a></span> } else { <span class="non-inserito">—</span> }</td>
                     </tr>
                 }
             </tbody>

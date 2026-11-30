@@ -1,67 +1,76 @@
 @model (StaffForm Form, bool EmailModificabile, bool SeStesso)
-@* Campi comuni a "Invita utente" e "Modifica utente": nome, email, ruolo, funzione e permessi. *@
+@*
+    Campi comuni a "Invita utente" e "Modifica utente", in due sezioni come la scheda della persona di ConsulensHr:
+    dati dell'utente (nome, email, ruolo, funzione) e sezioni che può gestire (permessi, nascoste per il super amministratore).
+*@
 @{
     var (form, emailModificabile, seStesso) = Model;
 }
-<div class="row g-3">
-    <div class="col-md-6">
-        <label for="Nome" class="form-label">Nome e cognome</label>
-        <input id="Nome" name="Nome" value="@form.Nome" class="form-control" required maxlength="180" autocomplete="off" />
-        @Html.ValidationMessage("Nome", new { @class = "text-danger" })
-    </div>
-    <div class="col-md-6">
-        <label for="Email" class="form-label">Email</label>
-        @if (emailModificabile)
-        {
-            <input id="Email" name="Email" type="email" value="@form.Email" class="form-control" required maxlength="256" autocomplete="off" />
-            @Html.ValidationMessage("Email", new { @class = "text-danger" })
-        }
-        else
-        {
-            <input id="Email" type="email" value="@form.Email" class="form-control" disabled />
-        }
-    </div>
-    <div class="col-12">
-        <div class="form-check form-switch">
-            <input class="form-check-input" type="checkbox" role="switch" id="Amministratore" name="Amministratore" value="true"
-                   checked="@form.Amministratore" disabled="@(seStesso && form.Amministratore)" />
-            <label class="form-check-label" for="Amministratore">Super amministratore</label>
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloDatiUtente">
+    <h2 class="titolo-sezione-profilo" id="titoloDatiUtente">Dati dell'utente</h2>
+    <div class="campi-profilo">
+        <div class="campo-largo">
+            <label for="Nome" class="form-label">Nome e cognome</label>
+            <input id="Nome" name="Nome" value="@form.Nome" class="form-control" required maxlength="180" autocomplete="off" />
+            @Html.ValidationMessage("Nome", new { @class = "text-danger" })
         </div>
-        @if (seStesso && form.Amministratore)
-        {
-            @* Una casella disabilitata non viene inviata: il valore viaggia nel campo nascosto. *@
-            <input type="hidden" name="Amministratore" value="true" />
-            <p class="small text-body-secondary mb-0">Non puoi togliere a te stesso il ruolo di super amministratore.</p>
-        }
-        else
-        {
-            <p class="small text-body-secondary mb-0">Vede tutte le sezioni e gestisce gli utenti dello staff e il registro attività.</p>
-        }
-    </div>
-    <div class="col-12" data-solo-staff>
-        <label for="Funzione" class="form-label">Funzione</label>
-        <select id="Funzione" name="Funzione" class="form-select" style="max-width: 320px">
-            <option value="">Nessuna</option>
-            @foreach (var f in Enum.GetValues<FunzioneStaff>())
+        <div class="campo-largo">
+            <label for="Email" class="form-label">Email</label>
+            @if (emailModificabile)
             {
-                <option value="@f" selected="@(form.Funzione == f)">@f.Nome()</option>
+                <input id="Email" name="Email" type="email" value="@form.Email" class="form-control" required maxlength="256" autocomplete="off" />
+                @Html.ValidationMessage("Email", new { @class = "text-danger" })
             }
-        </select>
-        <p class="small text-body-secondary mt-1 mb-0">Solo un'etichetta: quello che l'utente vede lo decidono i permessi.</p>
-    </div>
-    <fieldset class="col-12" data-solo-staff>
-        <legend class="form-label fs-6">Sezioni che può gestire</legend>
-        <div class="griglia-permessi">
-            @foreach (var p in PermessiStaff.Tutti)
+            else
             {
-                <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="permesso-@p" name="Permessi" value="@p" checked="@form.Permessi.Contains(p)" />
-                    <label class="form-check-label" for="permesso-@p">@p.Nome()</label>
-                </div>
+                <input id="Email" type="email" value="@form.Email" class="form-control" disabled aria-describedby="notaEmailStaff" />
+                <div class="form-text" id="notaEmailStaff">Si cambia dalla sezione «Email di accesso».</div>
             }
         </div>
-    </fieldset>
-</div>
+        <div class="campo-largo">
+            <div class="form-label" id="etichettaRuolo">Ruolo</div>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch" id="Amministratore" name="Amministratore" value="true"
+                       checked="@form.Amministratore" disabled="@(seStesso && form.Amministratore)" aria-describedby="notaAmministratore" />
+                <label class="form-check-label" for="Amministratore">Super amministratore</label>
+            </div>
+            @if (seStesso && form.Amministratore)
+            {
+                @* Una casella disabilitata non viene inviata: il valore viaggia nel campo nascosto. *@
+                <input type="hidden" name="Amministratore" value="true" />
+                <div class="form-text" id="notaAmministratore">Non puoi togliere a te stesso il ruolo di super amministratore.</div>
+            }
+            else
+            {
+                <div class="form-text" id="notaAmministratore">Vede tutte le sezioni e gestisce gli utenti dello staff e il registro attività.</div>
+            }
+        </div>
+        <div class="campo-largo" data-solo-staff>
+            <label for="Funzione" class="form-label">Funzione</label>
+            <select id="Funzione" name="Funzione" class="form-select" aria-describedby="notaFunzione">
+                <option value="">Nessuna</option>
+                @foreach (var f in Enum.GetValues<FunzioneStaff>())
+                {
+                    <option value="@f" selected="@(form.Funzione == f)">@f.Nome()</option>
+                }
+            </select>
+            <div class="form-text" id="notaFunzione">Solo un'etichetta: quello che l'utente vede lo decidono i permessi.</div>
+        </div>
+    </div>
+</section>
+
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloPermessi" data-solo-staff>
+    <h2 class="titolo-sezione-profilo" id="titoloPermessi">Sezioni che può gestire</h2>
+    <div class="griglia-scelte" role="group" aria-labelledby="titoloPermessi">
+        @foreach (var p in PermessiStaff.Tutti)
+        {
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="permesso-@p" name="Permessi" value="@p" checked="@form.Permessi.Contains(p)" />
+                <label class="form-check-label" for="permesso-@p">@p.Nome()</label>
+            </div>
+        }
+    </div>
+</section>
 <script>
     (function () {
         const admin = document.getElementById('Amministratore');

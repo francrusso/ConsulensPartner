@@ -17,210 +17,236 @@
         ServizioChiave = v.Servizio.Chiave, ServizioNome = v.Servizio.Nome, ServizioCategoria = v.Servizio.Categoria,
     }));
 }
-<div class="breadcrumb-titolo d-flex flex-wrap align-items-center gap-2 mb-3">
-    <h1 class="titolo-pagina mb-0">@ViewData["Title"]</h1>
-    @if (!nuova && f.Predefinita) { <span class="badge bg-primary">Predefinita</span> }
-    @if (!nuova && !f.Attiva) { <span class="badge bg-secondary">Disattivata</span> }
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h1 class="titolo-pagina mb-0">@(nuova ? ViewData["Title"] : "Regola economica")</h1>
 </div>
 
-@if (Model.Analisi is { } esito)
-{
-    <section class="card radius-15 p-3 p-md-4 mb-3 border-info">
-        <h2 class="h6 mb-1"><i class="ri-sparkling-line" aria-hidden="true"></i> Proposta dall'analisi del PDF</h2>
-        <p class="small text-body-secondary mb-2">
-            Voci lette nel contratto: @esito.VociLette · righe proposte: @esito.Righe.Count. Nulla è ancora salvato:
-            controlla nome, importi e prodotti, poi crea la regola.
-        </p>
-        @if (esito.Avvisi.Count > 0)
-        {
-            <ul class="alert alert-warning small mb-2 ps-4">@foreach (var a in esito.Avvisi) { <li>@a</li> }</ul>
-        }
-        @if (esito.Voci.Count > 0)
-        {
-            string V(decimal? x, CP.Domain.RegoleEconomiche.ModoValore modo) => x is { } n
-                ? modo == CP.Domain.RegoleEconomiche.ModoValore.Percentuale ? $"{n.ToString("0.##", it)}%" : n.ToString("C", it) : "—";
-            <h3 class="h6 mt-2 mb-1">Retrocessioni lette nel contratto</h3>
-            <div class="table-responsive mb-2">
-                <table class="table table-sm mb-0 align-middle small">
-                    <thead>
-                        <tr>
-                            <th scope="col">Servizio</th><th scope="col" class="text-end">Cliente diretto</th><th scope="col" class="text-end">Lead</th>
-                            <th scope="col" class="text-end">Rinnovo diretto</th><th scope="col" class="text-end">Rinnovo lead</th>
-                            <th scope="col" class="text-end">Rete diretto</th><th scope="col" class="text-end">Rete lead</th>
-                            <th scope="col">Affidabilità</th><th scope="col">Testo del contratto</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var v in esito.Voci)
-                        {
-                            <tr>
-                                <td><strong>@EspansioneAnalisi.NomeServizio(v)</strong></td>
-                                <td class="text-end">@V(v.Diretto, v.Modo)</td><td class="text-end">@V(v.Lead, v.Modo)</td>
-                                <td class="text-end">@V(v.RinnovoDiretto, v.Modo)</td><td class="text-end">@V(v.RinnovoLead, v.Modo)</td>
-                                <td class="text-end">@V(v.ReteDiretto, v.Modo)</td><td class="text-end">@V(v.ReteLead, v.Modo)</td>
-                                <td>@((v.Affidabilita * 100).ToString("0", it))%</td>
-                                <td class="text-pre-wrap">@v.Evidenza</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+<div class="scheda-profilo">
+    @if (!nuova)
+    {
+        <div class="card radius-15 p-3 p-md-4 mb-3">
+            <div class="intestazione-scheda">
+                <div class="identita">
+                    <span class="icona-scheda" aria-hidden="true"><i class="ri-percent-line"></i></span>
+                    <div>
+                        <h2 class="nome-profilo">
+                            @f.Nome
+                            @if (f.Predefinita) { <span class="badge-stato stato-info"><span class="pallino-stato" aria-hidden="true"></span>Predefinita</span> }
+                            @if (f.Attiva) { <span class="badge-stato stato-attivo"><span class="pallino-stato" aria-hidden="true"></span>Attiva</span> }
+                            else { <span class="badge-stato stato-spento"><span class="pallino-stato" aria-hidden="true"></span>Disattivata</span> }
+                        </h2>
+                        <div class="sotto-nome">@f.Tipo.Nome() · Usata da @Model.Contratti @(Model.Contratti == 1 ? "contratto" : "contratti")</div>
+                    </div>
+                </div>
+                @if (f.Attiva)
+                {
+                    var impatto = Model.InAttesa ?? new Impatto(0, 0);
+                    var avviso = $"È usata da {Model.Contratti} {(Model.Contratti == 1 ? "contratto" : "contratti")}. "
+                        + (impatto.Numero == 0 ? "Nessuna commissione in attesa verrà annullata." : $"Verranno annullate {impatto.Numero} commissioni in attesa ({impatto.Totale:N2} €), anche di vendite di quando la regola valeva.");
+                    <div class="azioni-scheda">
+                        <form asp-action="Disattiva" asp-route-id="@Model.Id" method="post"
+                              onsubmit="return confirm(this.dataset.messaggio);" data-messaggio="@($"Disattivare la regola? {avviso}")">
+                            <button type="submit" class="btn btn-outline-danger btn-sm" title="@avviso">Disattiva regola <i class="ri-forbid-line" aria-hidden="true"></i></button>
+                        </form>
+                    </div>
+                }
             </div>
-        }
-        @if (esito.Righe.Count > 0)
-        {
-            <details>
-                <summary class="small">Da dove arriva ogni riga</summary>
-                <div class="table-responsive mt-2">
+        </div>
+    }
+
+    @if (Model.Analisi is { } esito)
+    {
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloProposta">
+            <h2 class="titolo-sezione-profilo" id="titoloProposta">Proposta dall'analisi del PDF</h2>
+            <p class="descrizione-sezione">
+                Voci lette nel contratto: @esito.VociLette · righe proposte: @esito.Righe.Count. Nulla è ancora salvato:
+                controlla nome, importi e prodotti, poi crea la regola.
+            </p>
+            @if (esito.Avvisi.Count > 0)
+            {
+                <ul class="alert alert-warning radius-15 small mb-3 ps-4">@foreach (var a in esito.Avvisi) { <li>@a</li> }</ul>
+            }
+            @if (esito.Voci.Count > 0)
+            {
+                string V(decimal? x, CP.Domain.RegoleEconomiche.ModoValore modo) => x is { } n
+                    ? modo == CP.Domain.RegoleEconomiche.ModoValore.Percentuale ? $"{n.ToString("0.##", it)}%" : n.ToString("C", it) : "—";
+                <h3 class="sottotitolo-sezione">Retrocessioni lette nel contratto</h3>
+                <div class="table-responsive mb-3">
                     <table class="table table-sm mb-0 align-middle small">
-                        <thead><tr><th scope="col">Prodotto</th><th scope="col">Affidabilità</th><th scope="col">Testo del contratto</th></tr></thead>
+                        <thead>
+                            <tr>
+                                <th scope="col">Servizio</th><th scope="col" class="text-end">Cliente diretto</th><th scope="col" class="text-end">Lead</th>
+                                <th scope="col" class="text-end">Rinnovo diretto</th><th scope="col" class="text-end">Rinnovo lead</th>
+                                <th scope="col" class="text-end">Rete diretto</th><th scope="col" class="text-end">Rete lead</th>
+                                <th scope="col">Affidabilità</th><th scope="col">Testo del contratto</th>
+                            </tr>
+                        </thead>
                         <tbody>
-                            @foreach (var r in esito.Righe)
+                            @foreach (var v in esito.Voci)
                             {
-                                <tr><td>@r.Etichetta</td><td>@((r.Affidabilita * 100).ToString("0", it))%</td><td class="text-pre-wrap">@r.Evidenza</td></tr>
+                                <tr>
+                                    <td><strong>@EspansioneAnalisi.NomeServizio(v)</strong></td>
+                                    <td class="text-end">@V(v.Diretto, v.Modo)</td><td class="text-end">@V(v.Lead, v.Modo)</td>
+                                    <td class="text-end">@V(v.RinnovoDiretto, v.Modo)</td><td class="text-end">@V(v.RinnovoLead, v.Modo)</td>
+                                    <td class="text-end">@V(v.ReteDiretto, v.Modo)</td><td class="text-end">@V(v.ReteLead, v.Modo)</td>
+                                    <td>@((v.Affidabilita * 100).ToString("0", it))%</td>
+                                    <td class="text-pre-wrap">@v.Evidenza</td>
+                                </tr>
                             }
                         </tbody>
                     </table>
                 </div>
-            </details>
-        }
-    </section>
-}
-else if (nuova && Model.AnalisiDisponibile)
-{
-    <form asp-action="Analizza" method="post" enctype="multipart/form-data" class="card radius-15 p-3 p-md-4 mb-3" data-attesa="Lettura del contratto in corso: di solito meno di un minuto, con una scansione anche 2-3 minuti. Non chiudere la pagina.">
-        @if (Model.Ritorno is not null) { <input type="hidden" name="ritorno" value="@Model.Ritorno" /> }
-        <h2 class="h6 mb-1"><i class="ri-sparkling-line" aria-hidden="true"></i> Compila dal PDF del contratto</h2>
-        <p class="small text-body-secondary mb-2">Le tabelle economiche del contratto vengono lette con l'intelligenza artificiale (@Analisi.Fornitore) e diventano una regola per prodotto da controllare. Il servizio di analisi riceve il contenuto del contratto; il portale non conserva il file.</p>
-        <div class="row g-2 align-items-end">
-            <div class="col-md-8"><input type="file" name="pdf" accept="application/pdf,.pdf,.p7m" class="form-control" aria-label="PDF del contratto" required /></div>
-            <div class="col-md-4"><button type="submit" class="btn btn-outline-primary w-100">Analizza il PDF</button></div>
-        </div>
-        <p class="small text-body-secondary mt-1 mb-0">PDF o PDF firmato digitalmente (.p7m) con il testo selezionabile, al massimo 20 MB. L'analisi può richiedere un paio di minuti.</p>
-    </form>
-}
-
-<form asp-action="@(nuova ? "Nuova" : "Modifica")" asp-route-id="@Model.Id" method="post" class="card radius-15 p-3 p-md-4" id="formRegola" novalidate>
-    <div asp-validation-summary="ModelOnly" class="text-danger mb-3" role="alert"></div>
-    @if (Model.Ritorno is not null) { <input type="hidden" name="ritorno" value="@Model.Ritorno" /> }
-    <div class="row g-3">
-        <div class="col-md-6">
-            <label for="Nome" class="form-label">Nome</label>
-            <input id="Nome" name="Nome" value="@f.Nome" class="form-control" required maxlength="180" />
-            @Html.ValidationMessage("Nome", new { @class = "text-danger" })
-        </div>
-        <div class="col-md-3">
-            <label for="Tipo" class="form-label">Calcolo</label>
-            <select id="Tipo" name="Tipo" class="form-select">
-                @foreach (var t in Enum.GetValues<TipoCalcolo>()) { <option value="@t" selected="@(f.Tipo == t)">@t.Nome()</option> }
-            </select>
-        </div>
-        <div class="col-md-3" data-solo-semplice>
-            <label for="Valore" class="form-label" data-etichetta-valore>Valore</label>
-            <input id="Valore" name="Valore" value="@f.Valore?.ToString("0.####", it)" inputmode="decimal" class="form-control" placeholder="0,00" />
-        </div>
-        <div class="col-12 d-flex flex-wrap gap-4">
-            <div class="form-check form-switch">
-                <input class="form-check-input" type="checkbox" role="switch" id="ValeAncheRinnovi" name="ValeAncheRinnovi" value="true" checked="@f.ValeAncheRinnovi" />
-                <label class="form-check-label" for="ValeAncheRinnovi">Vale anche per i rinnovi</label>
-            </div>
-            <div class="form-check form-switch">
-                <input class="form-check-input" type="checkbox" role="switch" id="Predefinita" name="Predefinita" value="true" checked="@f.Predefinita" />
-                <label class="form-check-label" for="Predefinita">Predefinita</label>
-            </div>
-            <div class="form-check form-switch">
-                <input class="form-check-input" type="checkbox" role="switch" id="Attiva" name="Attiva" value="true" checked="@f.Attiva" />
-                <label class="form-check-label" for="Attiva">Attiva</label>
-            </div>
-        </div>
-        <div class="col-md-3" data-solo-semplice data-solo-rinnovi>
-            <label for="ValoreRinnovo" class="form-label">Valore sui rinnovi</label>
-            <input id="ValoreRinnovo" name="ValoreRinnovo" value="@f.ValoreRinnovo?.ToString("0.####", it)" inputmode="decimal" class="form-control" placeholder="0,00" />
-        </div>
-    </div>
-
-    <section class="mt-4" data-solo-prodotto>
-        <h2 class="h6 mb-1">Importi per prodotto</h2>
-        <p class="small text-body-secondary mb-3">
-            Per ogni prodotto: cliente diretto e cliente segnalato (lead), alla prima vendita, sui rinnovi e per la rete (i superiori del collaboratore).
-            Con la fatturazione automatica l'importo fisso si riporta ai mesi di ogni variante (× mesi / 12); la percentuale vale sul totale della riga senza IVA.
-        </p>
-        <div class="table-responsive">
-            <table class="table align-middle tabella-righe">
-                <thead>
-                    <tr>
-                        <th scope="col">Prodotto</th>
-                        <th scope="col">Valore</th>
-                        <th scope="col">Prima vendita<br /><small>diretto · lead</small></th>
-                        <th scope="col" data-solo-rinnovi>Rinnovo<br /><small>diretto · lead</small></th>
-                        <th scope="col">Rete<br /><small>diretto · lead</small></th>
-                        <th scope="col" data-solo-rinnovi>Rinnovo rete<br /><small>diretto · lead</small></th>
-                        <th scope="col"><span class="visually-hidden">Azioni</span></th>
-                    </tr>
-                </thead>
-                <tbody id="righe">
-                    @for (var i = 0; i < f.Righe.Count; i++) { <partial name="_RigaProdotto" model="(f.Righe[i], i.ToString())" /> }
-                </tbody>
-            </table>
-        </div>
-        <p class="small text-body-secondary" id="nessunaRiga" hidden>Nessun prodotto: aggiungine almeno uno.</p>
-
-        <div class="row g-2 align-items-end">
-            @if (Model.Catalogo.Count > 0)
+            }
+            @if (esito.Righe.Count > 0)
             {
-                <div class="col-lg-8">
-                    <label for="voceCatalogo" class="form-label">Aggiungi dal catalogo WooCommerce</label>
-                    <select id="voceCatalogo" class="form-select select-catalogo">
-                        <option value="">Cerca un prodotto</option>
-                        @foreach (var categoria in Model.Catalogo.GroupBy(v => v.Servizio.Categoria).OrderBy(g => g.Key))
-                        {
-                            <optgroup label="@categoria.Key">
-                                @foreach (var v in categoria) { <option value="@v.Chiave">@v.Etichetta</option> }
-                            </optgroup>
-                        }
+                <details>
+                    <summary class="small">Da dove arriva ogni riga</summary>
+                    <div class="table-responsive mt-2">
+                        <table class="table table-sm mb-0 align-middle small">
+                            <thead><tr><th scope="col">Prodotto</th><th scope="col">Affidabilità</th><th scope="col">Testo del contratto</th></tr></thead>
+                            <tbody>
+                                @foreach (var r in esito.Righe)
+                                {
+                                    <tr><td>@r.Etichetta</td><td>@((r.Affidabilita * 100).ToString("0", it))%</td><td class="text-pre-wrap">@r.Evidenza</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            }
+        </section>
+    }
+    else if (nuova && Model.AnalisiDisponibile)
+    {
+        <form asp-action="Analizza" method="post" enctype="multipart/form-data" class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloCompila" data-attesa="Lettura del contratto in corso: di solito meno di un minuto, con una scansione anche 2-3 minuti. Non chiudere la pagina.">
+            @if (Model.Ritorno is not null) { <input type="hidden" name="ritorno" value="@Model.Ritorno" /> }
+            <h2 class="titolo-sezione-profilo" id="titoloCompila">Compila dal PDF del contratto</h2>
+            <p class="descrizione-sezione">Le tabelle economiche del contratto vengono lette con l'intelligenza artificiale (@Analisi.Fornitore) e diventano una regola per prodotto da controllare. Il servizio di analisi riceve il contenuto del contratto; il portale non conserva il file.</p>
+            <div class="campi-profilo">
+                <div class="campo-largo">
+                    <input type="file" name="pdf" accept="application/pdf,.pdf,.p7m" class="form-control" aria-label="PDF del contratto" aria-describedby="notaPdfAnalisi" required />
+                    <div class="form-text" id="notaPdfAnalisi">PDF o PDF firmato digitalmente (.p7m) con il testo selezionabile, al massimo 20 MB. L'analisi può richiedere un paio di minuti.</div>
+                </div>
+                <div>
+                    <button type="submit" class="btn btn-outline-primary">Analizza il PDF <i class="ri-sparkling-line" aria-hidden="true"></i></button>
+                </div>
+            </div>
+        </form>
+    }
+
+    <form asp-action="@(nuova ? "Nuova" : "Modifica")" asp-route-id="@Model.Id" method="post" id="formRegola" novalidate>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger radius-15" role="alert"></div>
+        @if (Model.Ritorno is not null) { <input type="hidden" name="ritorno" value="@Model.Ritorno" /> }
+
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloRegola">
+            <h2 class="titolo-sezione-profilo" id="titoloRegola">Dati della regola</h2>
+            <div class="campi-profilo">
+                <div class="campo-largo">
+                    <label for="Nome" class="form-label">Nome</label>
+                    <input id="Nome" name="Nome" value="@f.Nome" class="form-control" required maxlength="180" />
+                    @Html.ValidationMessage("Nome", new { @class = "text-danger" })
+                </div>
+                <div>
+                    <label for="Tipo" class="form-label">Calcolo</label>
+                    <select id="Tipo" name="Tipo" class="form-select">
+                        @foreach (var t in Enum.GetValues<TipoCalcolo>()) { <option value="@t" selected="@(f.Tipo == t)">@t.Nome()</option> }
                     </select>
                 </div>
-                <div class="col-lg-2"><button type="button" class="btn btn-outline-primary w-100" id="aggiungiCatalogo">Aggiungi</button></div>
-            }
-            else if (Model.AvvisoCatalogo is not null)
-            {
-                <div class="col-12"><div class="alert alert-warning radius-15 mb-2">@Model.AvvisoCatalogo</div></div>
-            }
-        </div>
-        <details class="mt-3">
-            <summary class="small">Aggiungi a mano (ID del prodotto WooCommerce)</summary>
-            <div class="row g-2 align-items-end mt-1">
-                <div class="col-md-2"><label for="manualeProdotto" class="form-label small">ID prodotto</label><input id="manualeProdotto" inputmode="numeric" class="form-control" /></div>
-                <div class="col-md-2"><label for="manualeVariante" class="form-label small">ID variante</label><input id="manualeVariante" inputmode="numeric" class="form-control" placeholder="facoltativo" /></div>
-                <div class="col-md-5"><label for="manualeNome" class="form-label small">Nome</label><input id="manualeNome" class="form-control" maxlength="300" /></div>
-                <div class="col-md-3"><button type="button" class="btn btn-outline-primary w-100" id="aggiungiManuale">Aggiungi</button></div>
+                <div data-solo-semplice>
+                    <label for="Valore" class="form-label" data-etichetta-valore>Valore</label>
+                    <input id="Valore" name="Valore" value="@f.Valore?.ToString("0.####", it)" inputmode="decimal" class="form-control" placeholder="0,00" />
+                </div>
+                <div class="campo-intero griglia-scelte">
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="ValeAncheRinnovi" name="ValeAncheRinnovi" value="true" checked="@f.ValeAncheRinnovi" />
+                        <label class="form-check-label" for="ValeAncheRinnovi">Vale anche per i rinnovi</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="Predefinita" name="Predefinita" value="true" checked="@f.Predefinita" />
+                        <label class="form-check-label" for="Predefinita">Predefinita</label>
+                    </div>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" role="switch" id="Attiva" name="Attiva" value="true" checked="@f.Attiva" />
+                        <label class="form-check-label" for="Attiva">Attiva</label>
+                    </div>
+                </div>
+                <div data-solo-semplice data-solo-rinnovi>
+                    <label for="ValoreRinnovo" class="form-label">Valore sui rinnovi</label>
+                    <input id="ValoreRinnovo" name="ValoreRinnovo" value="@f.ValoreRinnovo?.ToString("0.####", it)" inputmode="decimal" class="form-control" placeholder="0,00" />
+                </div>
             </div>
-        </details>
-    </section>
+        </section>
 
-    <template id="modelloRiga">
-        <partial name="_RigaProdotto" model='(new RigaForm(), "__i__")' />
-    </template>
+        <section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo modulo" aria-labelledby="titoloImporti" data-solo-prodotto>
+            <h2 class="titolo-sezione-profilo" id="titoloImporti">Importi per prodotto</h2>
+            <p class="descrizione-sezione">
+                Per ogni prodotto: cliente diretto e cliente segnalato (lead), alla prima vendita, sui rinnovi e per la rete (i superiori del collaboratore).
+                Con la fatturazione automatica l'importo fisso si riporta ai mesi di ogni variante (× mesi / 12); la percentuale vale sul totale della riga senza IVA.
+            </p>
+            <div class="table-responsive">
+                <table class="table align-middle tabella-righe">
+                    <thead>
+                        <tr>
+                            <th scope="col">Prodotto</th>
+                            <th scope="col">Valore</th>
+                            <th scope="col">Prima vendita<br /><small>diretto · lead</small></th>
+                            <th scope="col" data-solo-rinnovi>Rinnovo<br /><small>diretto · lead</small></th>
+                            <th scope="col">Rete<br /><small>diretto · lead</small></th>
+                            <th scope="col" data-solo-rinnovi>Rinnovo rete<br /><small>diretto · lead</small></th>
+                            <th scope="col"><span class="visually-hidden">Azioni</span></th>
+                        </tr>
+                    </thead>
+                    <tbody id="righe">
+                        @for (var i = 0; i < f.Righe.Count; i++) { <partial name="_RigaProdotto" model="(f.Righe[i], i.ToString())" /> }
+                    </tbody>
+                </table>
+            </div>
+            <p class="etichetta" id="nessunaRiga" hidden>Nessun prodotto: aggiungine almeno uno.</p>
 
-    <div class="d-flex flex-wrap justify-content-between gap-2 mt-4">
-        <div>@if (!nuova) { <span class="small text-body-secondary">Usata da @Model.Contratti @(Model.Contratti == 1 ? "contratto" : "contratti")</span> }</div>
-        <div class="d-flex gap-2">
+            <h3 class="sottotitolo-sezione mt-3">Aggiungi prodotti</h3>
+            <div class="row g-2 align-items-end">
+                @if (Model.Catalogo.Count > 0)
+                {
+                    <div class="col-lg-8">
+                        <label for="voceCatalogo" class="form-label">Aggiungi dal catalogo WooCommerce</label>
+                        <select id="voceCatalogo" class="form-select select-catalogo">
+                            <option value="">Cerca un prodotto</option>
+                            @foreach (var categoria in Model.Catalogo.GroupBy(v => v.Servizio.Categoria).OrderBy(g => g.Key))
+                            {
+                                <optgroup label="@categoria.Key">
+                                    @foreach (var v in categoria) { <option value="@v.Chiave">@v.Etichetta</option> }
+                                </optgroup>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-2"><button type="button" class="btn btn-outline-primary w-100" id="aggiungiCatalogo">Aggiungi <i class="ri-add-line" aria-hidden="true"></i></button></div>
+                }
+                else if (Model.AvvisoCatalogo is not null)
+                {
+                    <div class="col-12"><div class="alert alert-warning radius-15 mb-2">@Model.AvvisoCatalogo</div></div>
+                }
+            </div>
+            <details class="mt-3">
+                <summary class="small">Aggiungi a mano (ID del prodotto WooCommerce)</summary>
+                <div class="row g-2 align-items-end mt-1">
+                    <div class="col-md-2"><label for="manualeProdotto" class="form-label">ID prodotto</label><input id="manualeProdotto" inputmode="numeric" class="form-control" /></div>
+                    <div class="col-md-2"><label for="manualeVariante" class="form-label">ID variante</label><input id="manualeVariante" inputmode="numeric" class="form-control" placeholder="facoltativo" /></div>
+                    <div class="col-md-5"><label for="manualeNome" class="form-label">Nome</label><input id="manualeNome" class="form-control" maxlength="300" /></div>
+                    <div class="col-md-3"><button type="button" class="btn btn-outline-primary w-100" id="aggiungiManuale">Aggiungi <i class="ri-add-line" aria-hidden="true"></i></button></div>
+                </div>
+            </details>
+        </section>
+
+        <template id="modelloRiga">
+            <partial name="_RigaProdotto" model='(new RigaForm(), "__i__")' />
+        </template>
+
+        <div class="azioni-modulo mb-4">
             <a href="@(Model.Ritorno ?? Url.Action("Index"))" class="btn btn-outline-secondary">Annulla</a>
             <button type="submit" class="btn btn-primary">@(nuova ? "Crea regola" : "Salva")</button>
         </div>
-    </div>
-</form>
-
-@if (!nuova && f.Attiva)
-{
-    var impatto = Model.InAttesa ?? new Impatto(0, 0);
-    var avviso = $"È usata da {Model.Contratti} {(Model.Contratti == 1 ? "contratto" : "contratti")}. "
-        + (impatto.Numero == 0 ? "Nessuna commissione in attesa verrà annullata." : $"Verranno annullate {impatto.Numero} commissioni in attesa ({impatto.Totale:N2} €), anche di vendite di quando la regola valeva.");
-    <form asp-action="Disattiva" asp-route-id="@Model.Id" method="post" class="mt-3 text-end"
-          onsubmit="return confirm(this.dataset.messaggio);" data-messaggio="@($"Disattivare la regola? {avviso}")">
-        <p class="small text-body-secondary mb-2">@avviso</p>
-        <button type="submit" class="btn btn-outline-danger">Disattiva regola</button>
     </form>
-}
+</div>
 
 <script type="application/json" id="catalogo">@Html.Raw(catalogoJson)</script>
 @section Scripts {

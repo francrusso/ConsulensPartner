@@ -1,7 +1,8 @@
 @model StatoAccesso
+@* Stato dell'accesso come badge con pallino (usato da Utenti e Collaboratori). *@
 @switch (Model)
 {
-    case StatoAccesso.Attivo: <span class="badge bg-success">Attivo</span> break;
-    case StatoAccesso.InvitoInAttesa: <span class="badge bg-warning text-dark">Invito in attesa</span> break;
-    default: <span class="badge bg-secondary">Disattivato</span> break;
+    case StatoAccesso.Attivo: <span class="badge-stato stato-attivo"><span class="pallino-stato" aria-hidden="true"></span>Attivo</span> break;
+    case StatoAccesso.InvitoInAttesa: <span class="badge-stato stato-attesa"><span class="pallino-stato" aria-hidden="true"></span>Invito in attesa</span> break;
+    default: <span class="badge-stato stato-spento"><span class="pallino-stato" aria-hidden="true"></span>Disattivato</span> break;
 }

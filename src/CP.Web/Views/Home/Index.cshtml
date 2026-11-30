@@ -2,18 +2,21 @@
 @{
     ViewData["Title"] = "Panoramica";
 }
-<div class="breadcrumb-titolo mb-3">
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Ciao @Utente.Nome</h1>
 </div>
 
 @* Pagina provvisoria: il cruscotto dello staff (indicatori, contratti, commissioni recenti) arriva con le fasi 2-4. *@
-<section class="card radius-15 p-4">
-    <h2 class="h6 mb-2">Consulens Partner è in costruzione</h2>
-    <p class="text-body-secondary mb-3">
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloCostruzione">
+    <h2 class="titolo-sezione-profilo" id="titoloCostruzione">Consulens Partner è in costruzione</h2>
+    <p class="descrizione-sezione mb-0">
         Questa è la prima parte della nuova piattaforma: accessi, utenti dello staff e registro attività.
         Le altre sezioni del vecchio portale arrivano una alla volta, ognuna visibile a chi ha il permesso.
     </p>
-    <h3 class="h6 mb-2">I tuoi permessi</h3>
+</section>
+
+<section class="card radius-15 p-3 p-md-4 mb-3 sezione-profilo" aria-labelledby="titoloPermessi">
+    <h2 class="titolo-sezione-profilo" id="titoloPermessi">I tuoi permessi</h2>
     @if (Utente.IsAmministratore)
     {
         <p class="mb-0">Super amministratore: tutte le sezioni, gli utenti dello staff e il registro attività.</p>
@@ -23,12 +26,12 @@
         var miei = PermessiStaff.Tutti.Where(Utente.Ha).ToList();
         if (miei.Count == 0)
         {
-            <p class="mb-0 text-body-secondary">Nessuna sezione assegnata: chiedi al super amministratore.</p>
+            <p class="non-inserito mb-0">Nessuna sezione assegnata: chiedi al super amministratore.</p>
         }
         else
         {
-            <ul class="prossime-sezioni">
-                @foreach (var p in miei) { <li>@p.Nome()</li> }
+            <ul class="list-unstyled griglia-scelte mb-0">
+                @foreach (var p in miei) { <li><i class="ri-check-line" aria-hidden="true"></i> @p.Nome()</li> }
             </ul>
         }
     }

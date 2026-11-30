@@ -3,11 +3,10 @@
     ViewData["Title"] = "Materiali";
     string Dimensione(long b) => b >= 1024 * 1024 ? $"{b / 1024d / 1024:0.#} MB" : $"{Math.Max(1, b / 1024)} KB";
 }
-<partial name="_NavPortale" model="Model.Portale" />
-<div class="mb-3">
+<div class="breadcrumb-titolo d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
     <h1 class="titolo-pagina mb-0">Materiali</h1>
-    <p class="small text-body-secondary mb-0">Documenti commerciali, guide e strumenti messi a disposizione da Consulens.</p>
 </div>
+<partial name="_NavPortale" model="Model.Portale" />
 
 <section class="customer-directory">
     <form asp-action="Materiali" method="get" class="invoice-filter-bar customer-filter-form">
@@ -29,26 +28,39 @@
             <div class="invoice-filter-actions"><button class="btn invoice-filter-submit" type="submit">Cerca <i class="ri-search-line" aria-hidden="true"></i></button></div>
         </div>
     </form>
+    <partial name="_ChipRicerca" />
+    <p class="etichetta mb-2">Documenti commerciali, guide e strumenti messi a disposizione da Consulens.</p>
 
-    <div class="d-grid gap-2">
-        @if (Model.Materiali.Count == 0) { <section class="card radius-15 p-4 text-body-secondary">Nessun materiale disponibile.</section> }
-        @foreach (var m in Model.Materiali)
-        {
-            <article class="card radius-15 p-3 d-flex flex-row flex-wrap align-items-center justify-content-between gap-2">
-                <div>
-                    <div class="small text-body-secondary"><span class="badge bg-light text-dark border">@m.Categoria</span> @(m.File is { } f ? $"{System.IO.Path.GetExtension(f.NomeOriginale).TrimStart('.').ToUpperInvariant()} · {Dimensione(f.Dimensione)}" : "Link esterno")@(m.Versione is { } v ? $" · versione {v}" : "")</div>
-                    <h2 class="h6 mb-0 mt-1">@m.Titolo</h2>
-                    @if (m.Descrizione is { } d) { <p class="small text-body-secondary mb-0">@d</p> }
-                </div>
-                @if (m.File is not null)
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
+        <table class="table mb-0 align-middle">
+            <thead><tr><th scope="col">Materiale</th><th scope="col">Categoria</th><th scope="col">Formato</th><th scope="col"><span class="visually-hidden">Azioni</span></th></tr></thead>
+            <tbody>
+                @if (Model.Materiali.Count == 0)
                 {
-                    <a asp-controller="Documenti" asp-action="Materiale" asp-route-id="@m.Id" class="btn btn-outline-primary btn-sm"><i class="ri-download-2-line" aria-hidden="true"></i> Scarica</a>
+                    <tr><td colspan="4" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-folder-open-line"></i></span><div>Nessun materiale disponibile.</div></td></tr>
                 }
-                else
+                @foreach (var m in Model.Materiali)
                 {
-                    <a href="@m.LinkEsterno" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm"><i class="ri-external-link-line" aria-hidden="true"></i> Apri</a>
+                    <tr class="customer-result-row">
+                        <td data-label="Materiale" class="text-wrap">
+                            <span class="customer-name"><i class="@(m.File is not null ? "ri-file-text-line" : "ri-links-line")" aria-hidden="true"></i><span>@m.Titolo</span></span>
+                            @if (m.Descrizione is { } d) { <div class="etichetta mt-1">@d</div> }
+                        </td>
+                        <td data-label="Categoria"><span class="etichetta-neutra">@m.Categoria</span></td>
+                        <td data-label="Formato"><span class="etichetta">@(m.File is { } f ? $"{System.IO.Path.GetExtension(f.NomeOriginale).TrimStart('.').ToUpperInvariant()} · {Dimensione(f.Dimensione)}" : "Link esterno")@(m.Versione is { } v ? $" · versione {v}" : "")</span></td>
+                        <td data-label="Azioni" class="text-end">
+                            @if (m.File is not null)
+                            {
+                                <a asp-controller="Documenti" asp-action="Materiale" asp-route-id="@m.Id" class="btn btn-outline-primary btn-sm">Scarica <i class="ri-download-2-line" aria-hidden="true"></i></a>
+                            }
+                            else
+                            {
+                                <a href="@m.LinkEsterno" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm">Apri <i class="ri-external-link-line" aria-hidden="true"></i></a>
+                            }
+                        </td>
+                    </tr>
                 }
-            </article>
-        }
+            </tbody>
+        </table>
     </div>
 </section>

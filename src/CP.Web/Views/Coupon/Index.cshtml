@@ -11,10 +11,10 @@
     <h1 class="titolo-pagina mb-0">Coupon</h1>
     <div class="d-flex flex-wrap gap-2">
         <form asp-controller="Coupon" asp-action="Sincronizza" method="post">
-            <button type="submit" class="btn btn-outline-primary btn-sm"><i class="ri-refresh-line" aria-hidden="true"></i> Importa da WooCommerce e Stripe</button>
+            <button type="submit" class="btn btn-outline-primary btn-sm">Importa da WooCommerce e Stripe <i class="ri-refresh-line" aria-hidden="true"></i></button>
         </form>
         <form asp-controller="Coupon" asp-action="Ripubblica" method="post" onsubmit="return confirm('Riscrivere su WooCommerce tutti i coupon partner del portale? Serve prima di spegnere i plugin (guida al cambio).');">
-            <button type="submit" class="btn btn-outline-secondary btn-sm" title="Prima di spegnere connettore e CCM: i campi nativi di WooCommerce tornano a rispecchiare il portale"><i class="ri-upload-2-line" aria-hidden="true"></i> Riscrivi tutti su WooCommerce</button>
+            <button type="submit" class="btn btn-outline-secondary btn-sm" title="Prima di spegnere connettore e CCM: i campi nativi di WooCommerce tornano a rispecchiare il portale">Riscrivi tutti su WooCommerce <i class="ri-upload-2-line" aria-hidden="true"></i></button>
         </form>
     </div>
 </div>
@@ -54,7 +54,7 @@
         }
     </nav>
 
-    <div class="card radius-15 table-responsive p-1 customer-results">
+    <div class="card radius-15 table-responsive table-actions-responsive p-1 customer-results">
         <table class="table mb-0 align-middle">
             <thead>
                 <tr>
@@ -65,20 +65,21 @@
                     <th scope="col">Piattaforme</th>
                     <th scope="col">Utilizzi</th>
                     <th scope="col">Stato</th>
+                    <th scope="col" class="text-end">Azioni</th>
                 </tr>
             </thead>
             <tbody>
                 @if (Model.Righe.Count == 0)
                 {
-                    <tr><td colspan="7" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-coupon-3-line"></i></span><div>Nessun coupon</div></td></tr>
+                    <tr><td colspan="8" class="elenco-vuoto"><span class="elenco-vuoto-icona" aria-hidden="true"><i class="ri-coupon-3-line"></i></span><div>Nessun coupon</div></td></tr>
                 }
                 @foreach (var r in Model.Righe)
                 {
                     var c = r.Coupon;
-                    <tr>
+                    <tr class="customer-result-row">
                         <td data-label="Codice">
-                            <a asp-action="Modifica" asp-route-id="@c.Id" class="fw-semibold">@c.Codice</a>
-                            @if (c.PredefinitoPerLead) { <span class="badge bg-info text-dark ms-1" title="Usato per i lead del collaboratore">Predefinito lead</span> }
+                            <a class="customer-name" asp-action="Modifica" asp-route-id="@c.Id"><i class="ri-coupon-3-line" aria-hidden="true"></i><span>@c.Codice</span></a>
+                            @if (c.PredefinitoPerLead) { <span class="badge-stato stato-info ms-1" title="Usato per i lead del collaboratore"><span class="pallino-stato" aria-hidden="true"></span>Predefinito lead</span> }
                             @if (!c.GovernatoDalPortale) { <div class="small text-body-secondary">Importato, non ancora gestito dal portale</div> }
                         </td>
                         <td data-label="Collaboratore">@(r.Proprietario ?? "—")</td>
@@ -88,15 +89,20 @@
                             @if (c.Collegamenti.Count == 0) { <span class="text-body-secondary">—</span> }
                             @foreach (var l in c.Collegamenti.OrderBy(x => x.Piattaforma))
                             {
-                                var classe = l.Stato switch { StatoCollegamento.Sincronizzato => "bg-success", StatoCollegamento.Errore => "bg-danger", _ => "bg-light text-dark border" };
-                                <span class="badge @classe me-1" title="@(l.Errore ?? (l.SincronizzatoIl is { } s ? "Aggiornato il " + s.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "In attesa"))">@l.Piattaforma.Nome()@(l.Stato == StatoCollegamento.Errore ? " · errore" : "")</span>
+                                var classe = l.Stato switch { StatoCollegamento.Sincronizzato => "stato-attivo", StatoCollegamento.Errore => "stato-errore", _ => "stato-attesa" };
+                                <span class="badge-stato @classe me-1" title="@(l.Errore ?? (l.SincronizzatoIl is { } s ? "Aggiornato il " + s.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "In attesa"))"><span class="pallino-stato" aria-hidden="true"></span>@l.Piattaforma.Nome()@(l.Stato == StatoCollegamento.Errore ? " · errore" : "")</span>
                             }
                         </td>
                         <td data-label="Utilizzi">@c.UtilizziEsterni@(c.UtilizziMassimi is { } m ? $" / {m}" : "")@(r.Lead > 0 ? $" · {r.Lead} lead" : "")</td>
                         <td data-label="Stato">
-                            @if (!c.Attivo) { <span class="badge bg-secondary">Disattivato</span> }
-                            else if (c.ValidoFino is { } f && f < DateTime.UtcNow) { <span class="badge bg-warning text-dark">Scaduto</span> }
-                            else { <span class="badge bg-success">Attivo</span> }
+                            @if (!c.Attivo) { <span class="badge-stato stato-spento"><span class="pallino-stato" aria-hidden="true"></span>Disattivato</span> }
+                            else if (c.ValidoFino is { } f && f < DateTime.UtcNow) { <span class="badge-stato stato-attesa"><span class="pallino-stato" aria-hidden="true"></span>Scaduto</span> }
+                            else { <span class="badge-stato stato-attivo"><span class="pallino-stato" aria-hidden="true"></span>Attivo</span> }
+                        </td>
+                        <td data-label="Azioni">
+                            <div class="customer-actions">
+                                <a asp-action="Modifica" asp-route-id="@c.Id" aria-label="Apri il coupon @c.Codice" title="Apri il coupon"><i class="ri-pencil-line" aria-hidden="true"></i></a>
+                            </div>
                         </td>
                     </tr>
                 }

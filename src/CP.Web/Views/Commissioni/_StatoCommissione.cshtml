@@ -1,15 +1,17 @@
 @model CP.Domain.Vendite.Commissione
 @using CP.Domain.Vendite
-@* Stato di una commissione, con sospensione (A2) ed eliminazione. *@
+@* Stato di una commissione, con sospensione (A2) ed eliminazione: pillole con pallino come in ConsulensHr. *@
 @{
     var classe = Model.Stato switch
     {
-        StatoCommissione.InAttesa => "bg-warning text-dark",
-        StatoCommissione.DaPagare => "bg-primary",
-        StatoCommissione.Pagata => "bg-success",
-        _ => "bg-secondary",
+        StatoCommissione.InAttesa => "stato-attesa",
+        StatoCommissione.DaPagare => "stato-info",
+        StatoCommissione.Pagata => "stato-attivo",
+        _ => "stato-spento",
     };
 }
-<span class="badge @classe">@Model.Stato.Nome()</span>
-@if (Model.Sospesa) { <span class="badge bg-dark ms-1" title="L'ordine non è pagabile: la commissione è esclusa da approvazioni e pagamenti">Sospesa</span> }
-@if (Model.EliminataIl is not null) { <span class="badge bg-light text-dark border ms-1">Eliminata</span> }
+<span class="gruppo-stati">
+    <span class="badge-stato @classe"><span class="pallino-stato" aria-hidden="true"></span>@Model.Stato.Nome()</span>
+    @if (Model.Sospesa) { <span class="badge-stato stato-errore" title="L'ordine non è pagabile: la commissione è esclusa da approvazioni e pagamenti"><span class="pallino-stato" aria-hidden="true"></span>Sospesa</span> }
+    @if (Model.EliminataIl is not null) { <span class="badge-stato stato-spento"><span class="pallino-stato" aria-hidden="true"></span>Eliminata</span> }
+</span>
