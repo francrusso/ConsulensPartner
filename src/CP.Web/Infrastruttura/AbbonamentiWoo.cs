@@ -115,8 +115,8 @@ public sealed class AbbonamentiWoo(AppDbContext db, IClienteWooCommerce woo)
     /// <summary>
     /// Come <c>consulens_portal_commission_periods</c>: una voce per prodotto dell'abbonamento, con la decorrenza (creazione
     /// del primo ordine) e il periodo pagato dall'ordine. Per il primo ordine il periodo è la decorrenza; per un rinnovo è la
-    /// data in programma che il connettore annotava sull'ordine (<c>_consulens_period_at</c>). Senza connettore la si ricava
-    /// dal calendario dell'abbonamento: la scadenza (inizio + n periodi) più vicina alla creazione dell'ordine, che
+    /// data in programma annotata sull'ordine (<c>_consulens_period_at</c>, prima dal connettore, ora dal plugin minimo).
+    /// Se manca (rinnovi di prima di entrambi) la si ricava dal calendario dell'abbonamento: la scadenza (inizio + n periodi) più vicina alla creazione dell'ordine, che
     /// WooCommerce Subscriptions crea alla scadenza (o poco prima, se il cliente rinnova in anticipo). Solo fatturazione
     /// mensile, trimestrale o annuale, come il connettore.
     /// </summary>

@@ -9,7 +9,7 @@ proprio dura meno di un'ora.
 
 | Prima | Dopo |
 |---|---|
-| Consulens Portal Connector 0.4.6, Consulens Partner Campaigns 0.6.16 e il vecchio CCM (`consulens-collab-manager`) attivi | Disattivati. Resta solo il plugin nostro di 54 righe `consulens-sconti-prodotto` |
+| Consulens Portal Connector 0.4.6, Consulens Partner Campaigns 0.6.16 e il vecchio CCM (`consulens-collab-manager`) attivi | Disattivati. Resta solo il plugin nostro `consulens-sconti-prodotto` (1.1.0) |
 | Il CCM calcola gli sconti dei coupon partner dai suoi meta `_ccm_*` | WooCommerce applica i campi nativi del coupon, scritti dal portale; il plugin minimo fa gli sconti per prodotto nello stesso codice |
 | Codici Revolut: coupon "virtuali" del plugin campagne | Ogni codice è un coupon nativo monouso creato dal portale (`Campagne:Modalita` = `Nativa`) |
 | Questionario della landing: shortcode o widget Elementor del plugin | Una riga di script del portale in un widget HTML di Elementor |
@@ -22,9 +22,10 @@ Da fare con calma, nei giorni precedenti.
 
 **Bloccanti.** Senza questi il cambio non si fa:
 
-1. **Fase 10c fatta** (rinnovi degli abbonamenti). Attribuzioni e decorrenze degli abbonamenti, che oggi aggiunge il
-   connettore, le calcola già il portale; mancano il lavoro che corregge gli abbonamenti dopo l'anniversario e la
-   verifica con WooCommerce Subscriptions nel negozio di prova.
+1. **Plugin minimo alla versione 1.1.0**, quella che fa anche gli sconti dei rinnovi. Attribuzioni e decorrenze degli
+   abbonamenti, che oggi aggiunge il connettore, le calcola il portale. La 10c è verificata sul codice di Subscriptions
+   9.3.0 e con i test del plugin, non su un negozio con Subscriptions: per questo i primi rinnovi dopo il cambio vanno
+   controllati (vedi "Nei giorni dopo").
 2. **Il nuovo portale è in produzione** (fase 9), a un indirizzo pubblico HTTPS. Dietro un proxy deve ricevere
    l'indirizzo vero dei visitatori (header inoltrati, fase 8), altrimenti il limite di richieste del questionario
    vale per tutti insieme.
@@ -93,7 +94,10 @@ In quest'ordine:
 - in Integrazioni, controllare che non ci siano eventi in errore, vendite da riprovare o webhook "Disattivato da
   WooCommerce";
 - in Campagne → Codici, controllare i tag "Revolut" rimasti in attesa;
-- confrontare le commissioni dei primi rinnovi.
+- confrontare le commissioni dei primi rinnovi;
+- controllare i primi rinnovi con un coupon partner: nel primo anno lo sconto della prima annualità; dall'anniversario
+  quello dei rinnovi o il prezzo pieno; sull'ordine il campo `_consulens_period_at`. Un rinnovo con più coupon resta
+  com'è e lo segnala il log "consulens-sconti-prodotto" di WooCommerce.
 
 **Dopo qualche settimana senza problemi** si eliminano i tre plugin disattivati. È l'ultimo passo: dopo, per tornare
 indietro bisognerebbe reinstallarli.
