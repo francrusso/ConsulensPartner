@@ -75,7 +75,11 @@
                         <td data-label="Fine prova">@(UtilizzoCodice.Data(u.FineProva)?.ToLocalTime().ToString("dd/MM/yyyy") ?? "—")</td>
                         <td data-label="Apertura">@(u.AperturaInclusa ? "Inclusa" : u.AperturaPagata ? "Pagata" : u.TipoRichiesta.Length > 0 ? u.TipoRichiesta : "—")</td>
                         <td data-label="Ordine piano">@(u.OrdinePianoId > 0 ? $"#{u.OrdinePianoId}{(u.PianoPagato ? " · pagato" : "")}" : "—")</td>
-                        <td data-label="Stato"><span class="badge bg-light text-dark border">@u.Stato(adesso)</span>@if (!k.Attivo || k.Eliminato) { <div class="text-body-secondary">@k.StatoElemento()</div> }</td>
+                        <td data-label="Stato">
+                            <span class="badge bg-light text-dark border">@u.Stato(adesso)</span>@if (!k.Attivo || k.Eliminato) { <div class="text-body-secondary">@k.StatoElemento()</div> }
+                            @if (k.TagCliente == StatoTagCliente.Assegnato) { <div class="text-body-secondary" title="Tag Revolut su ActiveCampaign">Tag Revolut assegnato</div> }
+                            else if (k.TagCliente == StatoTagCliente.DaAssegnare) { <div class="@(k.ErroreTag is null ? "text-body-secondary" : "text-danger")" title="@k.ErroreTag">Tag Revolut in attesa@(k.ErroreTag is null ? "" : $" ({k.TentativiTag} tentativi)")</div> }
+                        </td>
                         <td data-label="Azioni">
                             <div class="d-flex flex-wrap gap-1 mb-1">
                                 @if (u.Usato && u.InizioProva is null && !u.Revocato)

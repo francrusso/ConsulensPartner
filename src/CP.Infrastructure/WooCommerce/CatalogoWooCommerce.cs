@@ -18,8 +18,17 @@ public sealed class OpzioniWooCommerce
     public string? SegretoConsumatore { get; set; }
     /// <summary>Segreto con cui WooCommerce firma i webhook (lo stesso inserito in WooCommerce → Impostazioni → Avanzate → Webhook).</summary>
     public string? SegretoWebhook { get; set; }
+    /// <summary>
+    /// Indirizzo pubblico a cui WooCommerce consegna i webhook creati dal portale (es. <c>https://partner.esempio.it/api/webhooks/woocommerce</c>).
+    /// Vuoto: quello del portale come lo si sta usando.
+    /// </summary>
+    public string? IndirizzoWebhook { get; set; }
 
-    public bool Configurato => Uri.TryCreate(Url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
+    /// <summary>
+    /// HTTPS obbligatorio, tranne per un negozio sul computer stesso (il negozio di prova di <c>strumenti/negozio-prova</c>):
+    /// lì le credenziali non escono dalla macchina.
+    /// </summary>
+    public bool Configurato => Uri.TryCreate(Url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback))
                                && !string.IsNullOrWhiteSpace(ChiaveConsumatore) && !string.IsNullOrWhiteSpace(SegretoConsumatore);
 }
 

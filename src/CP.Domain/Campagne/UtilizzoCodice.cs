@@ -28,6 +28,12 @@ public sealed record UtilizzoCodice(
     /// <summary>Usato: c'è un ordine di prova, anche se non ancora pagato.</summary>
     public bool Usato => OrdineProvaId > 0;
 
+    /// <summary>
+    /// Prova confermata: avviata, con l'ordine pagato e non rimborsato, e l'email del cliente. È il momento del tag "Revolut"
+    /// (<c>cpc_tag_source</c> del plugin).
+    /// </summary>
+    public bool ProvaConfermata => Usato && ProvaPagata && !string.IsNullOrEmpty(InizioProva) && StatoOrdineProva != "refunded" && ClienteEmail.Contains('@');
+
     /// <summary>Acquisto confermato (per l'esportazione): prova pagata, oppure ordine in lavorazione o completato.</summary>
     public bool AcquistoConfermato => Usato && (ProvaPagata || StatoOrdineProva is "processing" or "completed");
 

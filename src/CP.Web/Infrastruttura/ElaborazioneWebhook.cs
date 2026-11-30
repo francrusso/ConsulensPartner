@@ -22,7 +22,8 @@ public sealed class CodaWebhook
 /// <summary>
 /// Elabora gli eventi salvati dai webhook, uno alla volta. I coupon di WooCommerce aggiornano il portale; ordini WooCommerce
 /// e pagamenti Stripe passano al motore delle vendite e delle commissioni, oppure, con il motore sospeso (passaggio dal
-/// vecchio portale), restano in attesa con i loro dati; gli altri tipi non servono. Un errore resta sull'evento, che si
+/// vecchio portale), restano in attesa con i loro dati; in modalità nativa gli ordini aggiornano anche prove e conversioni
+/// dei codici delle campagne; gli altri tipi non servono. Un errore resta sull'evento, che si
 /// può riprovare dalla pagina Integrazioni.
 /// </summary>
 public sealed class ElaborazioneWebhook(CodaWebhook coda, IServiceScopeFactory scope, ILogger<ElaborazioneWebhook> logger) : BackgroundService
@@ -58,6 +59,12 @@ public sealed class ElaborazioneWebhook(CodaWebhook coda, IServiceScopeFactory s
 
             if (PerIlMotore(evento.Piattaforma, evento.Tipo))
             {
+                // Modalità nativa delle campagne: prove e conversioni dei codici Revolut, indipendenti dal motore.
+                if (evento.Piattaforma == Piattaforma.WooCommerce && s.ServiceProvider.GetRequiredService<IOptions<OpzioniCampagne>>().Value.Nativa)
+                {
+                    using var ordine = JsonDocument.Parse(evento.Payload);
+                    await s.ServiceProvider.GetRequiredService<ServizioCampagne>().OrdineNativoAsync(ordine.RootElement, ct);
+                }
                 if (s.ServiceProvider.GetRequiredService<IOptions<OpzioniMotore>>().Value.Sospeso) evento.InAttesaDelMotore();
                 else
                 {

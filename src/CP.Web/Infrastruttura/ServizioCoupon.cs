@@ -210,7 +210,8 @@ public sealed class ServizioCoupon(AppDbContext db, IClienteWooCommerce woo, ICl
             ["discount_type"] = c.TipoSconto == TipoSconto.Percentuale ? "percent" : "fixed_cart",
             ["amount"] = importo.ToString("0.00", CultureInfo.InvariantCulture),
             ["description"] = $"Coupon partner {proprietario.Nome}",
-            ["date_expires"] = c.ValidoFino?.ToString("yyyy-MM-ddTHH:mm:ss'Z'", CultureInfo.InvariantCulture),
+            // Testo vuoto, non null: con null WooCommerce lascerebbe la scadenza di prima (per esempio quella di un coupon disattivato).
+            ["date_expires"] = CampagneNative.Scadenza(c.ValidoFino),
             ["usage_limit"] = c.UtilizziMassimi,
             ["product_ids"] = c.ProdottiInclusi,
             ["excluded_product_ids"] = c.ProdottiEsclusi,

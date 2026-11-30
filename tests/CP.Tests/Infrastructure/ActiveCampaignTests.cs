@@ -65,6 +65,36 @@ public sealed class ActiveCampaignTests
     }
 
     [Fact]
+    public async Task Il_tag_Revolut_si_crea_se_manca_e_non_si_aggiunge_due_volte()
+    {
+        var giaTaggato = false;
+        var r = new Risposte(q => q.RequestUri!.AbsolutePath switch
+        {
+            "/api/3/tags" when q.Method == HttpMethod.Get => (HttpStatusCode.OK, """{"tags":[{"id":"4","tag":"Revolut Business"}]}"""),
+            "/api/3/tags" => (HttpStatusCode.Created, """{"tag":{"id":"15","tag":"Revolut"}}"""),
+            "/api/3/contact/sync" => (HttpStatusCode.OK, """{"contact":{"id":"123"}}"""),
+            "/api/3/contacts/123/contactTags" => (HttpStatusCode.OK, giaTaggato ? """{"contactTags":[{"tag":"4"},{"tag":"15"}]}""" : """{"contactTags":[{"tag":"4"}]}"""),
+            "/api/3/contactTags" => (HttpStatusCode.Created, """{"contactTag":{"id":"1"}}"""),
+            _ => (HttpStatusCode.NotFound, "{}"),
+        });
+        await Cliente(r).AggiungiTagAsync("anna@cliente.it", "Revolut");
+        Assert.Equal(5, r.Chiamate.Count);
+        Assert.StartsWith("GET /api/3/tags?search=Revolut&limit=100", r.Chiamate[0]);
+        Assert.Contains("\"tag\":\"Revolut\",\"tagType\":\"contact\"", r.Chiamate[1]);
+        // Solo l'email: nome, telefono, liste e consensi del contatto restano com'erano.
+        Assert.Equal("POST /api/3/contact/sync {\"contact\":{\"email\":\"anna@cliente.it\"}}", r.Chiamate[2]);
+        Assert.Contains("\"contact\":\"123\",\"tag\":\"15\"", r.Chiamate[4]);
+
+        // Il contatto ha già il tag: nessuna nuova assegnazione.
+        giaTaggato = true;
+        r.Chiamate.Clear();
+        await Cliente(r).AggiungiTagAsync("anna@cliente.it", "Revolut");
+        Assert.DoesNotContain(r.Chiamate, x => x.StartsWith("POST /api/3/contactTags", StringComparison.Ordinal));
+
+        await Assert.ThrowsAsync<ErroreActiveCampaign>(() => Cliente(r).AggiungiTagAsync("non è un'email", "Revolut"));
+    }
+
+    [Fact]
     public async Task Un_errore_http_diventa_un_messaggio_leggibile()
     {
         var r = new Risposte(_ => (HttpStatusCode.Forbidden, "{}"));

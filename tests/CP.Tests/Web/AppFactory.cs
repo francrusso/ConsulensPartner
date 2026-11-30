@@ -50,6 +50,9 @@ public sealed class AppFactory : WebApplicationFactory<Program>
     /// <summary>Motore sospeso (passaggio): ordini e pagamenti dei webhook restano in attesa. Letto la prima volta che serve.</summary>
     public bool MotoreSospeso { get; set; }
 
+    /// <summary>Campagne Revolut senza PHP nostro: codici come coupon nativi di WooCommerce (fase 10). Letto la prima volta che serve.</summary>
+    public bool CampagneNative { get; set; }
+
     public const string SegretoWoo = "segreto-webhook-woo";
     public const string SegretoStripe = "whsec_segreto_di_test";
 
@@ -86,6 +89,7 @@ public sealed class AppFactory : WebApplicationFactory<Program>
             services.AddSingleton<CP.Infrastructure.Analisi.IAnalisiContratti>(Analisi);
             services.PostConfigure<CP.Web.Infrastruttura.OpzioniPagamentiMensili>(o => o.CollaboratoreId ??= BeneficiarioMensile);
             services.PostConfigure<CP.Web.Infrastruttura.OpzioniMotore>(o => o.Sospeso = MotoreSospeso);
+            services.PostConfigure<CP.Web.Infrastruttura.OpzioniCampagne>(o => { if (CampagneNative) o.Modalita = CP.Web.Infrastruttura.ModalitaCampagne.Nativa; });
         });
     }
 
@@ -262,6 +266,16 @@ public sealed class ActiveCampaignFinto : CP.Infrastructure.ActiveCampaign.IActi
         Inviati.Enqueue(contatto);
         return Task.FromResult(new CP.Infrastructure.ActiveCampaign.EsitoActiveCampaign("10", "5"));
     }
+
+    /// <summary>Tag assegnati: email e tag.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<(string Email, string Tag)> Tag { get; } = new();
+
+    public Task AggiungiTagAsync(string email, string tag, CancellationToken ct = default)
+    {
+        if (Errore is not null) throw new CP.Infrastructure.ActiveCampaign.ErroreActiveCampaign(Errore);
+        Tag.Enqueue((email, tag));
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Catalogo finto: senza voci non è disponibile (le righe delle regole si aggiungono a mano).</summary>
@@ -282,6 +296,7 @@ public sealed class WooFinto : CP.Infrastructure.WooCommerce.IClienteWooCommerce
     public string? Errore { get; set; }
     public List<System.Text.Json.JsonElement> Coupon { get; } = [];
     public List<System.Text.Json.JsonElement> Ordini { get; } = [];
+    public List<System.Text.Json.JsonElement> Webhook { get; } = [];
     /// <summary>Percorsi letti con <see cref="TuttiAsync"/> (per controllare i filtri della sincronizzazione).</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Elenchi { get; } = new();
     public Dictionary<string, System.Text.Json.JsonElement> Risorse { get; } = [];
@@ -300,7 +315,8 @@ public sealed class WooFinto : CP.Infrastructure.WooCommerce.IClienteWooCommerce
     {
         Elenchi.Enqueue(percorso);
         return Task.FromResult(percorso.StartsWith("coupons", StringComparison.Ordinal) ? Coupon.ToList()
-            : percorso.StartsWith("orders", StringComparison.Ordinal) ? Ordini.ToList() : []);
+            : percorso.StartsWith("orders", StringComparison.Ordinal) ? Ordini.ToList()
+            : percorso.StartsWith("webhooks", StringComparison.Ordinal) ? Webhook.ToList() : []);
     }
 
     public Task<int> ContaAsync(string percorso, CancellationToken ct = default) => Task.FromResult(Coupon.Count);
@@ -313,6 +329,24 @@ public sealed class WooFinto : CP.Infrastructure.WooCommerce.IClienteWooCommerce
         if (ErroriScrittura.TryGetValue(percorso, out var errore))
             throw new CP.Infrastructure.WooCommerce.ErroreWooCommerce($"WooCommerce {(int)errore.Stato}: {errore.Corpo}", errore.Stato) { Dettaglio = errore.Corpo };
         if (Risposte.TryGetValue(percorso, out var preparata)) return Task.FromResult(preparata);
+        if (percorso == "coupons/batch")
+        {
+            // Come WooCommerce: per ogni elemento creato o aggiornato la risorsa salvata, con il suo id.
+            var batch = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+            var esito = new System.Text.Json.Nodes.JsonObject();
+            foreach (var parte in new[] { "create", "update" })
+            {
+                var elenco = new System.Text.Json.Nodes.JsonArray();
+                foreach (var e in batch[parte]?.AsArray() ?? [])
+                {
+                    var r = e!.DeepClone().AsObject();
+                    if (parte == "create") r["id"] = ++_prossimoId;
+                    elenco.Add(r);
+                }
+                esito[parte] = elenco;
+            }
+            return Task.FromResult(System.Text.Json.JsonSerializer.SerializeToElement(esito));
+        }
         // La risposta è il corpo inviato con l'id della risorsa (come WooCommerce, che restituisce la risorsa salvata).
         var parti = percorso.Split('/');
         var risposta = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();

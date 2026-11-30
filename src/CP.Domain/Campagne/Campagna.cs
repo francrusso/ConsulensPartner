@@ -198,9 +198,13 @@ public sealed class LottoCodici : ElementoCampagna
 /// Un codice della campagna. Il testo si conserva cifrato (si legge solo per copiarlo o esportarlo); WooCommerce conosce
 /// solo l'impronta. L'utilizzo (ordine di prova, cliente, piano) lo gestisce il plugin: qui ne resta l'ultima lettura.
 /// </summary>
+/// <summary>Il tag "Revolut" del cliente che ha usato il codice (modalità nativa).</summary>
+public enum StatoTagCliente { NonPrevisto, DaAssegnare, Assegnato }
+
 public sealed class CodiceCampagna : ElementoCampagna
 {
     public const int LunghezzaNota = 500;
+    public const int LunghezzaErroreTag = 300;
 
     public Guid LottoId { get; private set; }
     public string Impronta { get; private set; } = "";
@@ -215,6 +219,17 @@ public sealed class CodiceCampagna : ElementoCampagna
     public string Nota { get; private set; } = "";
     public UtilizzoCodice Utilizzo { get; private set; } = UtilizzoCodice.Vuoto;
     public DateTime? UtilizzoLettoIl { get; private set; }
+    /// <summary>Senza PHP nostro (fase 10): il coupon nativo di WooCommerce che rappresenta il codice, una volta creato.</summary>
+    public long? IdCouponWoo { get; private set; }
+    /// <summary>
+    /// Senza PHP nostro (fase 10): il tag "Revolut" del cliente su ActiveCampaign, che il portale assegna quando vede la prova
+    /// confermata (col plugin lo assegna il plugin). Un errore si riprova con attese crescenti.
+    /// </summary>
+    public StatoTagCliente TagCliente { get; private set; }
+    public int TentativiTag { get; private set; }
+    public string? ErroreTag { get; private set; }
+    public DateTime? ProssimoTentativoTag { get; private set; }
+    public DateTime? TagAssegnatoIl { get; private set; }
 
     public override AmbitoCampagna Ambito => AmbitoCampagna.Codice;
 
@@ -235,6 +250,61 @@ public sealed class CodiceCampagna : ElementoCampagna
     public void Recupera(string codiceProtetto, DateTime adesso) { CodiceProtetto = codiceProtetto; AggiornatoIl = adesso; }
 
     public void AggiornaUtilizzo(UtilizzoCodice utilizzo, DateTime adesso) { Utilizzo = utilizzo; UtilizzoLettoIl = adesso; }
+
+    /// <summary>
+    /// Utilizzo letto dal portale dagli ordini (modalità nativa): se la prova diventa confermata adesso, il tag del cliente va
+    /// assegnato, una volta sola per codice (come l'evento di prova attivata del plugin). Le prove già confermate prima,
+    /// per esempio quelle lette dal plugin, non lo chiedono di nuovo.
+    /// </summary>
+    public void AggiornaUtilizzoNativo(UtilizzoCodice utilizzo, DateTime adesso)
+    {
+        var prima = Utilizzo.ProvaConfermata;
+        AggiornaUtilizzo(utilizzo, adesso);
+        if (!prima && utilizzo.ProvaConfermata && TagCliente == StatoTagCliente.NonPrevisto)
+        {
+            TagCliente = StatoTagCliente.DaAssegnare;
+            TentativiTag = 0;
+            ErroreTag = null;
+            ProssimoTentativoTag = adesso;
+        }
+    }
+
+    public void TagRiuscito(DateTime adesso)
+    {
+        TagCliente = StatoTagCliente.Assegnato;
+        TagAssegnatoIl = adesso;
+        ErroreTag = null;
+        ProssimoTentativoTag = null;
+    }
+
+    /// <summary>Come il plugin: si riprova dopo 2, 4, 8… minuti, al massimo dopo un giorno.</summary>
+    public void TagFallito(string errore, DateTime adesso)
+    {
+        TentativiTag++;
+        ErroreTag = errore.Length > LunghezzaErroreTag ? errore[..LunghezzaErroreTag] : errore;
+        ProssimoTentativoTag = adesso.AddSeconds(Math.Min(86400, 60 * (1 << Math.Min(10, TentativiTag))));
+    }
+
+    /// <summary>La prova non è più confermata (per esempio rimborsata) prima che il tag partisse: non si assegna.</summary>
+    public void TagAnnullato()
+    {
+        TagCliente = StatoTagCliente.NonPrevisto;
+        ProssimoTentativoTag = null;
+    }
+
+    public void CollegaCouponWoo(long id, DateTime adesso)
+    {
+        if (id <= 0) throw new DomainException("Coupon WooCommerce non valido.");
+        IdCouponWoo = id;
+        AggiornatoIl = adesso;
+    }
+
+    /// <summary>
+    /// Se il codice si può usare per una nuova prova: campagna, lotto e codice attivi e non eliminati, non revocato e non
+    /// già usato. È quello che il coupon nativo deve rispecchiare.
+    /// </summary>
+    public bool Utilizzabile(LottoCodici lotto, Campagna campagna) =>
+        campagna.Utilizzabile && lotto.Attivo && !lotto.Eliminato && Attivo && !Eliminato && !Utilizzo.Revocato;
 
     /// <summary>Scadenza che vale: la propria se personalizzata, altrimenti quella del lotto.</summary>
     public DateTime? ScadenzaEffettiva(LottoCodici lotto) => ScadenzaPersonalizzata ? ScadeIl : lotto.ScadeIl;

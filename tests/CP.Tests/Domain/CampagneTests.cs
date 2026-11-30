@@ -25,7 +25,10 @@ public sealed class CampagneTests
         Assert.Matches("^REV-U[A-HJ-NP-Z2-9]{7}$", Assert.Single(CodiciCampagna.Genera(PianoRevolut.Ultra, 1, _ => false, 7)).Codice);
         Assert.Equal(CodiciCampagna.Impronta("REV-SABCDEF"), CodiciCampagna.Impronta("  rev-sabcdef "));
         Assert.Throws<DomainException>(() => CodiciCampagna.Genera(PianoRevolut.Plus, 501, _ => false, 6));
-        Assert.Throws<DomainException>(() => CodiciCampagna.Genera(PianoRevolut.Plus, 1, _ => false, 8));
+        // Coupon nativi (fase 10): 10 caratteri; oltre 12 no.
+        Assert.Matches("^REV-M[A-HJ-NP-Z2-9]{10}$", Assert.Single(CodiciCampagna.Genera(PianoRevolut.Metal, 1, _ => false, 10)).Codice);
+        Assert.True(CodiciCampagna.Valido("REV-SABCDEFGHJK"));
+        Assert.Throws<DomainException>(() => CodiciCampagna.Genera(PianoRevolut.Plus, 1, _ => false, 13));
     }
 
     [Fact]

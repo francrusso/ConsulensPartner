@@ -76,6 +76,10 @@ builder.Services.AddScoped<ServizioVendite>();
 builder.Services.AddScoped<ServizioCommissioni>();
 builder.Services.AddScoped<ServizioAttribuzioni>();
 builder.Services.Configure<OpzioniCampagne>(builder.Configuration.GetSection("Campagne"));
+builder.Services.AddScoped<CampagneNative>();
+builder.Services.AddScoped<TagClientiRevolut>();
+builder.Services.AddScoped<FiltroWebhookWoo>();
+builder.Services.AddScoped<WebhookWooCommerce>();
 builder.Services.AddScoped<ServizioCampagne>();
 builder.Services.AddScoped<ServizioPortalePartner>();
 builder.Services.AddScoped<ImportazioneVecchioPortale>();
@@ -86,6 +90,7 @@ if (!builder.Environment.IsEnvironment("Testing"))
     builder.Services.AddHostedService<RinnoviContratti>();
     builder.Services.AddHostedService<ElaborazioneWebhook>();
     builder.Services.AddHostedService<PagamentiMensiliAutomatici>();
+    builder.Services.AddHostedService<TagRevolutInAttesa>();
 }
 else
 {

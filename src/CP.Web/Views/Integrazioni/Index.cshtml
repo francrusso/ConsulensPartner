@@ -41,10 +41,56 @@
                 <h2 class="h6 mb-0">ActiveCampaign</h2>
                 @Html.Raw(Badge(Model.ActiveCampaign, "Configurato", "Non configurato"))
             </div>
-            <p class="small text-body-secondary mb-0">Riceve i contatti delle segnalazioni con il tag leadCollaborazioni. L'esito di ogni invio è sulla segnalazione.</p>
+            <p class="small text-body-secondary mb-0">Riceve i contatti delle segnalazioni con il tag leadCollaborazioni (l'esito di ogni invio è sulla segnalazione) e, con le campagne senza plugin, i clienti delle prove Revolut con il tag Revolut (l'esito è sul codice).</p>
         </section>
     </div>
 </div>
+
+<section class="card radius-15 p-3 p-md-4 mt-3">
+    <h2 class="h6 mb-1">Webhook del negozio</h2>
+    <p class="small text-body-secondary mb-2">
+        WooCommerce avvisa il portale di ordini e coupon con cinque webhook, creati dal portale e firmati con il segreto
+        <code>WooCommerce:SegretoWebhook</code>. Arrivano tutti gli ordini: il portale tiene solo quelli che lo riguardano
+        (coupon partner, vendite già registrate, codici delle campagne) e scarta gli altri senza salvarli.
+        WooCommerce disattiva un webhook dopo cinque consegne fallite: qui si vede e si riattiva.
+    </p>
+    <p class="small mb-2">Indirizzo di consegna: <code>@Model.IndirizzoWebhook</code>@if (!Model.IndirizzoWebhookValido) { <span class="text-danger"> · non valido: serve HTTPS (imposta <code>WooCommerce:IndirizzoWebhook</code>)</span> }</p>
+    @if (Model.ErroreWebhook is { } erroreWebhook) { <p class="small text-danger mb-2"><i class="ri-error-warning-line" aria-hidden="true"></i> @erroreWebhook</p> }
+    @if (Model.WebhookNegozio is { } webhook)
+    {
+        <div class="table-responsive mb-2">
+            <table class="table table-sm mb-0 align-middle small">
+                <thead><tr><th scope="col">Argomento</th><th scope="col">Stato nel negozio</th><th scope="col">Consegna a</th></tr></thead>
+                <tbody>
+                    @foreach (var w in webhook)
+                    {
+                        <tr>
+                            <td data-label="Argomento"><code>@w.Argomento</code></td>
+                            <td data-label="Stato nel negozio">
+                                @if (w.Id is null) { <span class="badge bg-warning text-dark">Mancante</span> }
+                                else
+                                {
+                                    <span class="badge @(w.Stato == "active" ? "bg-success" : w.Stato == "disabled" ? "bg-danger" : "bg-light text-dark border")">@(w.Stato switch { "active" => "Attivo", "paused" => "In pausa", "disabled" => "Disattivato da WooCommerce", _ => w.Stato })</span>
+                                    <span class="text-body-secondary">#@w.Id</span>
+                                    @if (w.Doppioni > 0) { <div class="text-body-secondary">@w.Doppioni doppioni</div> }
+                                }
+                            </td>
+                            <td data-label="Consegna a">@if (w.Indirizzo is { } a) { <code>@a</code> @if (!w.IndirizzoGiusto) { <span class="text-danger"> · diverso</span> } } else { <span>—</span> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+    else if (!Model.Verificato) { <p class="small text-body-secondary mb-2">Lo stato nel negozio si legge con «Verifica le connessioni».</p> }
+    @if (Model.Piattaforme.Any(p => p.Nome == "WooCommerce" && p.Configurato) && Model.IndirizzoWebhookValido && (Model.WebhookNegozio is null || Model.WebhookNegozio.Any(w => !w.InOrdine)))
+    {
+        <form asp-action="AllineaWebhook" method="post" onsubmit="return confirm('Il negozio manderà ordini e coupon a @Model.IndirizzoWebhook. Procedere?');">
+            <input type="hidden" name="indirizzo" value="@Model.IndirizzoWebhook" />
+            <button type="submit" class="btn btn-outline-primary btn-sm">Crea o riattiva i webhook</button>
+        </form>
+    }
+</section>
 
 <section class="card radius-15 p-3 p-md-4 mt-3">
     <h2 class="h6 mb-1">Sincronizzazione</h2>

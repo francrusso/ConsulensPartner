@@ -23,7 +23,7 @@ namespace CP.Web.Controllers;
 /// </summary>
 [AllowAnonymous, IgnoreAntiforgeryToken, Route("api/webhooks")]
 public sealed class WebhookController(AppDbContext db, CodaWebhook coda, IOptions<OpzioniWooCommerce> woo, IOptions<OpzioniStripe> stripe,
-    TimeProvider orologio, ILogger<WebhookController> logger) : Controller
+    TimeProvider orologio, FiltroWebhookWoo filtro, ILogger<WebhookController> logger) : Controller
 {
     private const int MassimoByte = 2 * 1024 * 1024;
 
@@ -41,12 +41,21 @@ public sealed class WebhookController(AppDbContext db, CodaWebhook coda, IOption
         }
         if (!FirmaValida(corpo, firma, woo.Value.SegretoWebhook)) return Unauthorized(new { error = "Invalid signature" });
         var testo = Encoding.UTF8.GetString(corpo);
-        try { using var _ = JsonDocument.Parse(testo); }
+        var tipo = Request.Headers["X-WC-Webhook-Topic"].ToString() is { Length: > 0 } t ? t : "unknown";
+        try
+        {
+            using var documento = JsonDocument.Parse(testo);
+            // Gli ordini che non riguardano il portale non si salvano affatto (senza PHP nostro arrivano tutti).
+            if (!await filtro.DaSalvareAsync(tipo, documento.RootElement, HttpContext.RequestAborted))
+            {
+                logger.LogDebug("Evento WooCommerce {Tipo} non pertinente: scartato", tipo);
+                return Ok(new { received = true, ignored = true });
+            }
+        }
         catch (JsonException) { return BadRequest(new { error = "Invalid JSON" }); }
         // Senza id di consegna, un id ricavato dal contenuto: lo stesso evento rimandato resta uno solo.
         var id = Request.Headers["X-WC-Webhook-Delivery-ID"].ToString() is { Length: > 0 } consegna
             ? consegna : "sha256:" + Convert.ToHexStringLower(SHA256.HashData(corpo));
-        var tipo = Request.Headers["X-WC-Webhook-Topic"].ToString() is { Length: > 0 } t ? t : "unknown";
         return await SalvaAsync(Piattaforma.WooCommerce, id, tipo, testo);
     }
 

@@ -15,10 +15,20 @@ using Microsoft.Extensions.Options;
 
 namespace CP.Web.Infrastruttura;
 
-/// <summary>Sezione "Campagne": lunghezza della parte casuale dei codici nuovi (6 con il plugin 0.6.16, decisione 6).</summary>
+/// <summary>
+/// Plugin: il protocollo dei plugin di oggi (Consulens Partner Campaigns 0.6.16). Nativa: senza PHP nostro (fase 10,
+/// <c>docs/senza-php.md</c>), ogni codice è un coupon nativo di WooCommerce gestito dal portale.
+/// </summary>
+public enum ModalitaCampagne { Plugin, Nativa }
+
+/// <summary>Sezione "Campagne": modalità e lunghezza della parte casuale dei codici nuovi (6 col plugin 0.6.16, 10 nativa).</summary>
 public sealed class OpzioniCampagne
 {
-    public int LunghezzaCodici { get; set; } = 6;
+    public ModalitaCampagne Modalita { get; set; } = ModalitaCampagne.Plugin;
+    public int? LunghezzaCodici { get; set; }
+
+    public int Lunghezza => LunghezzaCodici ?? (Modalita == ModalitaCampagne.Nativa ? 10 : 6);
+    public bool Nativa => Modalita == ModalitaCampagne.Nativa;
 }
 
 public sealed record ProgressoConsegna(ConsegnaCodici Consegna, IReadOnlyDictionary<PianoRevolut, int> Generati, int GeneratiTotale, int SincronizzatiTotale)
@@ -35,7 +45,7 @@ public sealed record ProgressoConsegna(ConsegnaCodici Consegna, IReadOnlyDiction
 /// coda: valgono nel portale solo dopo la conferma di WooCommerce, una alla volta per campagna.
 /// </summary>
 public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, IDataProtectionProvider protezione, RegistroAttivita registro,
-    TimeProvider orologio, IOptions<OpzioniCampagne> opzioni, ILogger<ServizioCampagne> logger)
+    TimeProvider orologio, IOptions<OpzioniCampagne> opzioni, ILogger<ServizioCampagne> logger, CampagneNative nativa, TagClientiRevolut tag)
 {
     private const string Api = "consulens-campaigns";
     /// <summary>Una sola operazione alla volta per campagna in questa istanza dell'app (il database fa il resto).</summary>
@@ -64,6 +74,7 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
     /// </summary>
     public async Task GestisciAsync(AmbitoCampagna ambito, Guid id, AzioneCampagna azione, DatiModifica? dati = null)
     {
+        if (opzioni.Value.Nativa) { await GestisciNativaAsync(ambito, id, azione, dati); return; }
         var (oggetto, campagnaId) = await OggettoAsync(ambito, id);
         var blocco = Blocchi.GetOrAdd(campagnaId, _ => new SemaphoreSlim(1, 1));
         await blocco.WaitAsync();
@@ -80,6 +91,41 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
         }
         finally { blocco.Release(); }
         await InviaAsync(operazione, oggetto);
+    }
+
+    /// <summary>
+    /// Modalità nativa: la modifica vale subito nel portale (non c'è più la coda delle operazioni) e poi lo stato effettivo
+    /// dei codici toccati va su WooCommerce. Se WooCommerce non risponde, i lotti toccati restano "in errore" e si
+    /// riallineano con "Sincronizza".
+    /// </summary>
+    private async Task GestisciNativaAsync(AmbitoCampagna ambito, Guid id, AzioneCampagna azione, DatiModifica? dati)
+    {
+        var (oggetto, campagnaId) = await OggettoAsync(ambito, id);
+        var valori = oggetto.PreparaModifica(azione, dati, Adesso);
+        oggetto.Applica(valori, Adesso);
+        registro.Aggiungi($"campagna.{ambito.ToString().ToLowerInvariant()}.{azione.ToString().ToLowerInvariant()}",
+            $"campagna_{ambito.ToString().ToLowerInvariant()}", id.ToString(), dopo: valori);
+        await db.SaveChangesAsync();
+        var codici = ambito switch
+        {
+            AmbitoCampagna.Codice => await db.CodiciCampagna.Where(c => c.Id == id).ToListAsync(),
+            AmbitoCampagna.Lotto => await db.CodiciCampagna.Where(c => c.LottoId == id).ToListAsync(),
+            _ => await db.CodiciCampagna.Where(c => db.LottiCodici.Any(l => l.Id == c.LottoId && l.CampagnaId == campagnaId)).ToListAsync(),
+        };
+        foreach (var lotto in codici.GroupBy(c => c.LottoId)) await AllineaNativaAsync(lotto.Key, lotto.ToList());
+    }
+
+    private async Task AllineaNativaAsync(Guid lottoId, IReadOnlyList<CodiceCampagna> codici)
+    {
+        var lotto = await db.LottiCodici.FirstAsync(l => l.Id == lottoId);
+        var campagna = await db.Campagne.FirstAsync(c => c.Id == lotto.CampagnaId);
+        try { await nativa.AllineaAsync(campagna, new Dictionary<Guid, LottoCodici> { [lotto.Id] = lotto }, codici); }
+        catch (Exception ex) when (ex is ErroreWooCommerce or DomainException)
+        {
+            lotto.ErroreSincronizzazione(Adesso);
+            await db.SaveChangesAsync();
+            throw new DomainException("Modifica salvata nel portale, ma WooCommerce non l'ha ricevuta: premi Sincronizza sui lotti in errore.");
+        }
     }
 
     /// <summary>Rimanda a WooCommerce l'operazione rimasta in attesa (WooCommerce la riconosce: non si applica due volte).</summary>
@@ -189,7 +235,7 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
         var esclusi = new HashSet<string>();
         for (var tentativo = 0; tentativo < 5; tentativo++)
         {
-            var codici = CodiciCampagna.Genera(piano, quantita, esclusi.Contains, opzioni.Value.LunghezzaCodici);
+            var codici = CodiciCampagna.Genera(piano, quantita, esclusi.Contains, opzioni.Value.Lunghezza);
             var impronte = codici.Select(c => c.Impronta).ToList();
             var occupate = await db.CodiciCampagna.Where(c => impronte.Contains(c.Impronta)).Select(c => c.Impronta).ToListAsync();
             if (occupate.Count == 0) return codici;
@@ -216,6 +262,16 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
                 throw new DomainException("Campagna o lotto della consegna non attivo.");
             var codici = await db.CodiciCampagna.Where(c => c.LottoId == lotto.Id).ToListAsync();
             if (codici.Count is 0 or > CodiciCampagna.MassimoLotto || codici.Count != lotto.Quantita) throw new DomainException("Quantità del lotto non coerente.");
+            if (opzioni.Value.Nativa)
+            {
+                // Coupon nativi: i collegamenti già fatti si salvano anche se un blocco successivo fallisce (catch sotto).
+                try { await nativa.SincronizzaAsync(campagna, lotto, codici, Testo); }
+                catch (ErroreWooCommerce ex) { throw new DomainException(Messaggio(ex)); }
+                lotto.Sincronizzato(Adesso);
+                registro.Aggiungi("campagna.lotto_sincronizzato", "campagna_lotto", lotto.Id.ToString(), dopo: new { quantita = codici.Count, nativa = true });
+                await db.SaveChangesAsync();
+                return;
+            }
             if (lotto.Piano is not null) await ControllaVersioneAsync();
             var corpo = new JsonObject
             {
@@ -260,6 +316,17 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
     public async Task<int> AggiornaUtilizziAsync(Guid lottoId)
     {
         var lotto = await db.LottiCodici.FirstOrDefaultAsync(l => l.Id == lottoId) ?? throw new DomainException("Lotto non trovato.");
+        if (opzioni.Value.Nativa)
+        {
+            var campagna = await db.Campagne.FirstAsync(c => c.Id == lotto.CampagnaId);
+            var delLotto = await db.CodiciCampagna.Where(c => c.LottoId == lottoId).ToListAsync();
+            try { await nativa.AggiornaUtilizziAsync(campagna, new Dictionary<Guid, LottoCodici> { [lotto.Id] = lotto }, delLotto); }
+            catch (ErroreWooCommerce ex) { throw new DomainException(Messaggio(ex)); }
+            lotto.UtilizziAggiornati(Adesso);
+            await db.SaveChangesAsync();
+            await tag.AssegnaAsync();
+            return delLotto.Count;
+        }
         var risposta = await Woo(() => woo.LeggiAsync($"{Api}/batches/{lottoId}"));
         if (!risposta.TryGetProperty("codes", out var elenco) || elenco.ValueKind != JsonValueKind.Array || elenco.GetArrayLength() > CodiciCampagna.MassimoLotto)
             throw new DomainException("Risposta codici WooCommerce non valida.");
@@ -281,6 +348,15 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
     public async Task AttivaProvaAsync(Guid codiceId)
     {
         var codice = await db.CodiciCampagna.FirstOrDefaultAsync(c => c.Id == codiceId) ?? throw new DomainException("Codice non trovato.");
+        if (opzioni.Value.Nativa)
+        {
+            if (!codice.Usato) throw new DomainException("La prova si avvia solo per un codice già usato in un ordine.");
+            if (codice.Utilizzo.InizioProva is null) codice.AggiornaUtilizzoNativo(CampagneNative.AvviaProva(codice.Utilizzo, Adesso), Adesso);
+            registro.Aggiungi("campagna.prova_attivata", "campagna_codice", codiceId.ToString());
+            await db.SaveChangesAsync();
+            await tag.AssegnaAsync();
+            return;
+        }
         var risposta = await Woo(() => woo.ScriviAsync(HttpMethod.Post, $"{Api}/codes/{codiceId}/activate",
             new { activatedAt = Adesso.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) }));
         codice.AggiornaUtilizzo(codice.Utilizzo with
@@ -292,10 +368,77 @@ public sealed class ServizioCampagne(AppDbContext db, IClienteWooCommerce woo, I
         await db.SaveChangesAsync();
     }
 
+    // ---------------------------------------------------------------- Ordini dal webhook (modalità nativa)
+
+    /// <summary>
+    /// I codici che un ordine riguarda: quelli usati nell'ordine (riconosciuti dall'impronta) e, per le conversioni, quelli
+    /// già usati dallo stesso cliente (numero cliente o email) se l'ordine contiene un piano della loro campagna. Solo in
+    /// modalità nativa: col plugin prove e conversioni le segue il plugin.
+    /// </summary>
+    public async Task<List<CodiceCampagna>> CodiciDellOrdineAsync(JsonElement ordine, bool modifica, CancellationToken ct = default)
+    {
+        if (!opzioni.Value.Nativa) return [];
+        var codici = modifica ? db.CodiciCampagna : db.CodiciCampagna.AsNoTracking();
+        var impronte = CampagneNative.Codici(ordine).Where(CodiciCampagna.Valido).Select(CodiciCampagna.Impronta).Distinct().ToList();
+        var trovati = impronte.Count == 0 ? [] : await codici.Where(c => impronte.Contains(c.Impronta)).ToListAsync(ct);
+
+        var prodotti = CampagneNative.Righe(ordine).ToHashSet();
+        var cliente = CampagneNative.Lungo(ordine, "customer_id");
+        var email = CampagneNative.Email(ordine)?.Trim().ToLowerInvariant() ?? "";
+        if (prodotti.Count == 0 || (cliente <= 0 && email.Length == 0)) return trovati;
+        var delCliente = await codici.Where(c => c.Utilizzo.OrdineProvaId > 0
+                && ((cliente > 0 && c.Utilizzo.ClienteId == cliente) || (email.Length > 0 && c.Utilizzo.ClienteEmail.ToLower() == email)))
+            .ToListAsync(ct);
+        if (delCliente.Count == 0) return trovati;
+        var lotti = delCliente.Select(c => c.LottoId).Distinct().ToList();
+        var campagne = await db.LottiCodici.AsNoTracking().Where(l => lotti.Contains(l.Id))
+            .Join(db.Campagne.AsNoTracking(), l => l.CampagnaId, k => k.Id, (l, k) => new { Lotto = l.Id, k.Configurazione })
+            .ToDictionaryAsync(x => x.Lotto, x => x.Configurazione, ct);
+        foreach (var c in delCliente)
+            if (campagne[c.LottoId].ProdottiAnnuali.Any(prodotti.Contains) && trovati.All(t => t.Id != c.Id)) trovati.Add(c);
+        return trovati;
+    }
+
+    /// <summary>
+    /// Un ordine arrivato dal webhook (modalità nativa): aggiorna prova e conversione dei codici che riguarda, rileggendo da
+    /// WooCommerce gli ordini dello stesso cliente, poi assegna i tag delle prove appena confermate. Restituisce quanti codici
+    /// ha aggiornato.
+    /// </summary>
+    public async Task<int> OrdineNativoAsync(JsonElement ordine, CancellationToken ct = default)
+    {
+        var codici = await CodiciDellOrdineAsync(ordine, modifica: true, ct);
+        if (codici.Count == 0) return 0;
+        var idLotti = codici.Select(c => c.LottoId).Distinct().ToList();
+        var lotti = await db.LottiCodici.Where(l => idLotti.Contains(l.Id)).ToDictionaryAsync(l => l.Id, ct);
+        var idCampagne = lotti.Values.Select(l => l.CampagnaId).Distinct().ToList();
+        var campagne = await db.Campagne.Where(k => idCampagne.Contains(k.Id)).ToDictionaryAsync(k => k.Id, ct);
+        var id = CampagneNative.Lungo(ordine, "id");
+        foreach (var gruppo in codici.GroupBy(c => lotti[c.LottoId].CampagnaId))
+        {
+            var k = campagne[gruppo.Key];
+            var ordini = await nativa.OrdiniClienteAsync(k, CampagneNative.Lungo(ordine, "customer_id"), CampagneNative.Email(ordine), ct);
+            // L'ordine del webhook c'è sempre, anche se la ricerca non lo trova ancora; la copia appena letta è più recente.
+            if (ordini.All(o => CampagneNative.Lungo(o, "id") != id)) ordini.Add(ordine);
+            nativa.Applica(k, lotti, gruppo.ToList(), ordini);
+        }
+        await db.SaveChangesAsync(ct);
+        await tag.AssegnaAsync(ct);
+        return codici.Count;
+    }
+
     /// <summary>Revoca un codice non ancora usato (WooCommerce rifiuta se è già associato a un ordine).</summary>
     public async Task RevocaAsync(Guid codiceId)
     {
         var codice = await db.CodiciCampagna.FirstOrDefaultAsync(c => c.Id == codiceId) ?? throw new DomainException("Codice non trovato.");
+        if (opzioni.Value.Nativa)
+        {
+            if (codice.Usato) throw new DomainException("Il codice è già stato usato in un ordine: non si può revocare.");
+            codice.AggiornaUtilizzo(codice.Utilizzo with { Revocato = true }, Adesso);
+            registro.Aggiungi("campagna.codice_revocato", "campagna_codice", codiceId.ToString());
+            await db.SaveChangesAsync();
+            await AllineaNativaAsync(codice.LottoId, [codice]);
+            return;
+        }
         await Woo(() => woo.ScriviAsync(HttpMethod.Post, $"{Api}/codes/{codiceId}/revoke", new { }));
         codice.AggiornaUtilizzo(codice.Utilizzo with { Revocato = true }, Adesso);
         registro.Aggiungi("campagna.codice_revocato", "campagna_codice", codiceId.ToString());

@@ -34,6 +34,15 @@ public sealed class IntegrazioniClientTests
     private static ClienteWooCommerce Woo(Risposte h, string url = "https://negozio.test") =>
         new(new HttpClient(h), Options.Create(new OpzioniWooCommerce { Url = url, ChiaveConsumatore = "ck_1", SegretoConsumatore = "cs_1" }), new LimitatoreWooCommerce());
 
+    [Theory]
+    [InlineData("https://negozio.example.com", true)]
+    [InlineData("http://negozio.example.com", false)]
+    [InlineData("http://127.0.0.1:9400", true)]
+    [InlineData("http://localhost:9400", true)]
+    [InlineData("http://192.168.1.10", false)]
+    public void WooCommerce_vuole_HTTPS_tranne_sul_computer_stesso(string url, bool configurato) =>
+        Assert.Equal(configurato, new OpzioniWooCommerce { Url = url, ChiaveConsumatore = "ck", SegretoConsumatore = "cs" }.Configurato);
+
     [Fact]
     public async Task Le_letture_si_ritentano_sugli_errori_temporanei_con_le_credenziali()
     {

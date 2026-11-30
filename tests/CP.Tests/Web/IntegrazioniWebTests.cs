@@ -107,6 +107,8 @@ public sealed class IntegrazioniWebTests : IDisposable
         var mario = await Collaboratore();
         await c.InviaFormMultiplo("/Coupon/Nuovo", "/Coupon/Nuovo", Form(mario.Id));
         var id = (await CouponDb("ROSSI10")).Id;
+        // Senza scadenza si manda il testo vuoto: con null WooCommerce terrebbe la scadenza di prima (un coupon disattivato resterebbe scaduto).
+        Assert.Contains("\"date_expires\":\"\"", _app.Woo.Scritture.Last(s => s.Percorso == "coupons").Corpo);
 
         await c.InviaFormMultiplo($"/Coupon/Modifica/{id}", $"/Coupon/Modifica/{id}", Form(mario.Id, "ROSSI10", Piattaforma.Stripe));
         var coupon = await CouponDb("ROSSI10");
@@ -275,6 +277,76 @@ public sealed class IntegrazioniWebTests : IDisposable
         await ElaboraTutti();
         Assert.Equal(StatoEvento.Ignorato, Assert.Single(await Eventi(), e => e.Tipo == "product.updated").Stato);
     }
+
+    [Fact]
+    public async Task Gli_ordini_che_non_riguardano_il_portale_si_scartano_senza_salvarli()
+    {
+        var client = _app.CreateClient();
+        await client.SendAsync(WebhookWoo(CouponWoo(10, "verdi5", "5", 90).GetRawText(), "coupon.updated", "d-1"));
+        await ElaboraTutti();
+
+        // Senza il filtro del connettore PHP arrivano tutti gli ordini: uno senza coupon partner non lascia traccia.
+        var estraneo = """{"id":2001,"status":"processing","billing":{"email":"cliente@test.it"},"coupon_lines":[{"code":"natale"}],"line_items":[{"product_id":10}]}""";
+        var r = await client.SendAsync(WebhookWoo(estraneo, "order.created", "d-2"));
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        Assert.Contains("\"ignored\":true", await r.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(await Eventi(), e => e.Tipo == "order.created");
+
+        // Con un coupon partner (maiuscole o minuscole) si salva, e così l'ordine arricchito dal connettore finché c'è il plugin.
+        await client.SendAsync(WebhookWoo("""{"id":2002,"status":"processing","coupon_lines":[{"code":"VERDI5"}]}""", "order.created", "d-3"));
+        await client.SendAsync(WebhookWoo("""{"id":2003,"status":"processing","coupon_lines":[],"consulens_subscription_attributions":[{"subscriptionId":7,"firstOrderId":2000,"couponCode":"verdi5"}]}""",
+            "order.updated", "d-4"));
+        Assert.Equal(["d-3", "d-4"], (await Eventi()).Where(e => e.Tipo.StartsWith("order.", StringComparison.Ordinal)).Select(e => e.IdEsterno).Order());
+
+        // I coupon dei codici delle campagne li crea il portale: i loro eventi non servono.
+        r = await client.SendAsync(WebhookWoo("""{"id":900,"code":"rev-sabcdefghjk","discount_type":"percent","amount":"100","meta_data":[]}""", "coupon.created", "d-5"));
+        Assert.Contains("\"ignored\":true", await r.Content.ReadAsStringAsync());
+        Assert.DoesNotContain(await Eventi(), e => e.IdEsterno == "d-5");
+    }
+
+    [Fact]
+    public async Task I_webhook_del_negozio_li_crea_il_portale_e_riprende_quelli_del_connettore()
+    {
+        var c = await Admin();
+        // Il connettore PHP aveva creato il webhook degli ordini, più un doppione attivo verso un altro indirizzo.
+        _app.Woo.Webhook.Add(JsonDocument.Parse("""{"id":31,"name":"Consulens Portal - order.created","topic":"order.created","status":"active","delivery_url":"https://vecchio.test/api/webhooks/woocommerce"}""").RootElement.Clone());
+        _app.Woo.Webhook.Add(JsonDocument.Parse("""{"id":32,"name":"Consulens Portal - order.created","topic":"order.created","status":"active","delivery_url":"https://altro.test/api/webhooks/woocommerce"}""").RootElement.Clone());
+        _app.Woo.Webhook.Add(JsonDocument.Parse("""{"id":40,"name":"Spedizioni","topic":"order.created","status":"active","delivery_url":"https://corriere.test/hook"}""").RootElement.Clone());
+
+        var pagina = await (await c.GetAsync("/Integrazioni?verifica=true")).Testo();
+        Assert.Contains("http://localhost/api/webhooks/woocommerce", pagina);
+        Assert.Contains("Mancante", pagina);
+        Assert.Contains("1 doppioni", pagina);
+
+        var r = await c.InviaForm("/Integrazioni?verifica=true", "/Integrazioni/AllineaWebhook", new() { ["indirizzo"] = "http://localhost/api/webhooks/woocommerce" });
+        Assert.Contains("4 creati, 1 aggiornati e attivi, 1 doppioni messi in pausa", await r.Testo());
+        var scritture = _app.Woo.Scritture.Where(x => x.Percorso.StartsWith("webhooks", StringComparison.Ordinal)).ToList();
+        // Il primo dei due del connettore si riattiva con indirizzo e segreto del portale, l'altro va in pausa; quello di terzi non si tocca.
+        var ripreso = JsonDocument.Parse(Assert.Single(scritture, x => x.Percorso == "webhooks/31").Corpo).RootElement;
+        Assert.Equal(("active", "http://localhost/api/webhooks/woocommerce", AppFactory.SegretoWoo),
+            (ripreso.GetProperty("status").GetString(), ripreso.GetProperty("delivery_url").GetString(), ripreso.GetProperty("secret").GetString()));
+        Assert.Equal("paused", JsonDocument.Parse(Assert.Single(scritture, x => x.Percorso == "webhooks/32").Corpo).RootElement.GetProperty("status").GetString());
+        Assert.DoesNotContain(scritture, x => x.Percorso == "webhooks/40");
+        var creati = scritture.Where(x => x.Percorso == "webhooks").Select(x => JsonDocument.Parse(x.Corpo).RootElement).ToList();
+        Assert.Equal(["coupon.created", "coupon.deleted", "coupon.updated", "order.updated"], creati.Select(x => x.GetProperty("topic").GetString()).Order());
+        Assert.All(creati, x => Assert.Equal(("active", "Consulens Portal - " + x.GetProperty("topic").GetString()),
+            (x.GetProperty("status").GetString(), x.GetProperty("name").GetString())));
+
+        // Un indirizzo diverso da quello mostrato (la pagina era vecchia) non cambia nulla.
+        var prima = _app.Woo.Scritture.Count;
+        r = await c.InviaForm("/Integrazioni?verifica=true", "/Integrazioni/AllineaWebhook", new() { ["indirizzo"] = "https://altrove.test/api/webhooks/woocommerce" });
+        Assert.Contains("è cambiato nel frattempo", await r.Testo());
+        Assert.Equal(prima, _app.Woo.Scritture.Count);
+    }
+
+    [Theory]
+    [InlineData("https://partner.esempio.it/api/webhooks/woocommerce", true)]
+    [InlineData("http://127.0.0.1:8080/api/webhooks/woocommerce", true)]
+    [InlineData("http://partner.esempio.it/api/webhooks/woocommerce", false)]
+    [InlineData("https://partner.esempio.it/altro", false)]
+    [InlineData("https://utente:pw@partner.esempio.it/api/webhooks/woocommerce", false)]
+    public void L_indirizzo_dei_webhook_vuole_HTTPS_tranne_sul_computer_stesso(string indirizzo, bool valido) =>
+        Assert.Equal(valido, WebhookWooCommerce.IndirizzoValido(indirizzo));
 
     [Fact]
     public async Task Il_webhook_di_WooCommerce_rifiuta_le_firme_sbagliate_e_risponde_al_ping()

@@ -56,12 +56,12 @@ public static partial class CodiciCampagna
 
     /// <summary>
     /// Genera codici diversi tra loro e la cui impronta non è in <paramref name="occupata"/>. <paramref name="lunghezza"/>:
-    /// 6 finché il plugin 0.6.16 accetta solo quelli; senza PHP nostro (fase 10) diventeranno coupon nativi da 10 caratteri.
+    /// 6 finché il plugin 0.6.16 accetta solo quelli; come coupon nativi di WooCommerce (fase 10, senza limite ai tentativi) 10.
     /// </summary>
     public static List<CodiceGenerato> Genera(PianoRevolut piano, int quantita, Func<string, bool> occupata, int lunghezza)
     {
         if (quantita is < 1 or > MassimoLotto) throw new DomainException($"Scegli una quantità tra 1 e {MassimoLotto}.");
-        if (lunghezza is < 6 or > 7) throw new DomainException("Lunghezza dei codici non valida.");
+        if (lunghezza is < 6 or > 12) throw new DomainException("Lunghezza dei codici non valida.");
         var codici = new Dictionary<string, CodiceGenerato>();
         Span<byte> casuali = stackalloc byte[lunghezza];
         while (codici.Count < quantita)
@@ -83,7 +83,7 @@ public static partial class CodiciCampagna
     /// <summary>Codice mascherato per gli elenchi: <c>REV-S…QX4</c>.</summary>
     public static string Etichetta(string codice) => $"{codice[..5]}…{codice[^3..]}";
 
-    /// <summary>Formati accettati: nuovi (6 o 7 caratteri dopo il piano), e quelli dei lotti di prova precedenti.</summary>
+    /// <summary>Formati accettati: nuovi (da 6 a 12 caratteri dopo il piano), e quelli dei lotti di prova precedenti.</summary>
     public static bool Valido(string codice) => FormatoCodice().IsMatch(codice.Trim());
 
     /// <summary>
@@ -109,6 +109,6 @@ public static partial class CodiciCampagna
             ? (id, c) : throw new DomainException("Uno o più codici non appartengono al lotto selezionato. Nessun codice è stato modificato.")).ToList();
     }
 
-    [GeneratedRegex("^(?:REV-[BSLPMU][A-HJ-NP-Z2-9]{6,7}|[A-HJ-NP-Z2-9]{10}|REV-[BP]-[A-F0-9]{32})$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("^(?:REV-[BSLPMU][A-HJ-NP-Z2-9]{6,12}|[A-HJ-NP-Z2-9]{10}|REV-[BP]-[A-F0-9]{32})$", RegexOptions.IgnoreCase)]
     private static partial Regex FormatoCodice();
 }

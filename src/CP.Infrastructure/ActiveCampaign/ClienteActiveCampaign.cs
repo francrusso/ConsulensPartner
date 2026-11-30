@@ -48,6 +48,13 @@ public interface IActiveCampaign
     /// esistere (non se ne crea uno scritto male). Lancia <see cref="ErroreActiveCampaign"/> con un messaggio da mostrare.
     /// </summary>
     Task<EsitoActiveCampaign> InviaLeadAsync(ContattoActiveCampaign contatto, CancellationToken ct = default);
+
+    /// <summary>
+    /// Aggiunge il tag al contatto con questa email, come <c>cpc_add_ac_revolut_tag</c> del plugin campagne: il tag si crea se
+    /// manca, il contatto si crea o si ritrova dalla sola email (nomi, liste e consensi restano com'erano) e, se ha già il
+    /// tag, non cambia nulla. Lancia <see cref="ErroreActiveCampaign"/>.
+    /// </summary>
+    Task AggiungiTagAsync(string email, string tag, CancellationToken ct = default);
 }
 
 /// <summary>Le stesse chiamate di <c>lib/integrations/activecampaign.ts</c> del vecchio portale.</summary>
@@ -83,6 +90,42 @@ internal sealed partial class ClienteActiveCampaign(HttpClient http, IOptions<Op
 
         await ChiamaAsync(api, "contactTags", new { contactTag = new { contact = idContatto, tag = idTag } }, ct);
         return new EsitoActiveCampaign(idContatto, idTag);
+    }
+
+    public async Task AggiungiTagAsync(string email, string tag, CancellationToken ct = default)
+    {
+        if (!Configurato) throw new ErroreActiveCampaign("Configura URL e chiave di ActiveCampaign.");
+        if (!System.Net.Mail.MailAddress.TryCreate(email, out var indirizzo) || indirizzo.Address != email.Trim())
+            throw new ErroreActiveCampaign("Email cliente non valida.");
+        var api = opzioni.Value.IndirizzoApi();
+
+        var trovati = await ChiamaAsync(api, $"tags?search={Uri.EscapeDataString(tag)}&limit=100", null, ct);
+        if (!trovati.TryGetProperty("tags", out var tags) || tags.ValueKind != JsonValueKind.Array) throw new ErroreActiveCampaign("Elenco tag ActiveCampaign non valido.");
+        var idTag = tags.EnumerateArray().Where(t => string.Equals(Testo(t, "tag"), tag, StringComparison.OrdinalIgnoreCase)).Select(t => Testo(t, "id")).FirstOrDefault();
+        if (idTag is null)
+        {
+            var creato = await ChiamaAsync(api, "tags", new { tag = new { tag, tagType = "contact", description = "" } }, ct);
+            idTag = creato.TryGetProperty("tag", out var t) ? Testo(t, "id") : null;
+        }
+        if (idTag is null || !IdValido().IsMatch(idTag)) throw new ErroreActiveCampaign("ID tag ActiveCampaign non valido.");
+
+        var sincronizzato = await ChiamaAsync(api, "contact/sync", new { contact = new { email = indirizzo.Address } }, ct);
+        var idContatto = sincronizzato.TryGetProperty("contact", out var c) ? Testo(c, "id") : null;
+        if (idContatto is null || !IdValido().IsMatch(idContatto)) throw new ErroreActiveCampaign("ID contatto ActiveCampaign non valido.");
+
+        for (var offset = 0; offset < 10000; offset += 100)
+        {
+            var pagina = await ChiamaAsync(api, $"contacts/{idContatto}/contactTags?limit=100&offset={offset}", null, ct);
+            if (!pagina.TryGetProperty("contactTags", out var legami) || legami.ValueKind != JsonValueKind.Array)
+                throw new ErroreActiveCampaign("Tag contatto ActiveCampaign non validi.");
+            if (legami.EnumerateArray().Any(l => Testo(l, "tag") == idTag)) return;
+            if (legami.GetArrayLength() < 100)
+            {
+                await ChiamaAsync(api, "contactTags", new { contactTag = new { contact = idContatto, tag = idTag } }, ct);
+                return;
+            }
+        }
+        throw new ErroreActiveCampaign("Troppi tag sul contatto: verifica ActiveCampaign.");
     }
 
     private async Task<JsonElement> ChiamaAsync(string api, string percorso, object? corpo, CancellationToken ct)

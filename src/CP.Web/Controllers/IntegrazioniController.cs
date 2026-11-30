@@ -28,6 +28,12 @@ public sealed class IntegrazioniViewModel
     public bool Verificato { get; init; }
     public string IndirizzoWooCommerce { get; init; } = "";
     public string IndirizzoStripe { get; init; } = "";
+    /// <summary>Dove i webhook creati dal portale consegnano (configurato o ricavato da come si usa il portale).</summary>
+    public string IndirizzoWebhook { get; init; } = "";
+    public bool IndirizzoWebhookValido { get; init; }
+    /// <summary>Lo stato dei webhook nel negozio, letto con la verifica delle connessioni.</summary>
+    public IReadOnlyList<WebhookNegozio>? WebhookNegozio { get; init; }
+    public string? ErroreWebhook { get; init; }
 }
 
 /// <summary>
@@ -37,12 +43,20 @@ public sealed class IntegrazioniViewModel
 [Authorize(Policy = Policy.SoloStaff)]
 public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce woo, IClienteStripe stripe, IOptions<OpzioniWooCommerce> opzioniWoo,
     IOptions<OpzioniStripe> opzioniStripe, IOptions<OpzioniActiveCampaign> opzioniAc, SincronizzazioneIntegrazioni sincronizzazione,
-    BloccoSincronizzazione blocco, CodaWebhook coda, UtenteCorrente utente, IOptions<OpzioniMotore> motore) : AppController
+    BloccoSincronizzazione blocco, CodaWebhook coda, UtenteCorrente utente, IOptions<OpzioniMotore> motore, WebhookWooCommerce webhook) : AppController
 {
     [Authorize(Policy = Policy.Integrazioni)]
     public async Task<IActionResult> Index(bool verifica = false)
     {
-        string? verificaWoo = null, erroreWoo = null, verificaStripe = null, erroreStripe = null;
+        string? verificaWoo = null, erroreWoo = null, verificaStripe = null, erroreStripe = null, erroreWebhook = null;
+        IReadOnlyList<WebhookNegozio>? statoWebhook = null;
+        var basso = $"{Request.Scheme}://{Request.Host}";
+        var indirizzoWebhook = webhook.Indirizzo(basso);
+        if (verifica && woo.Configurato)
+        {
+            try { statoWebhook = await webhook.StatoAsync(indirizzoWebhook, HttpContext.RequestAborted); }
+            catch (ErroreWooCommerce ex) { erroreWebhook = ex.Message; }
+        }
         if (verifica)
         {
             if (woo.Configurato)
@@ -63,7 +77,6 @@ public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce 
         }
         var eventi = await db.EventiWebhook.AsNoTracking().OrderByDescending(e => e.RicevutoIl).Take(20).ToListAsync();
         var conteggi = await db.EventiWebhook.AsNoTracking().GroupBy(e => e.Stato).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N);
-        var basso = $"{Request.Scheme}://{Request.Host}";
         return View(new IntegrazioniViewModel
         {
             Piattaforme =
@@ -75,7 +88,32 @@ public sealed class IntegrazioniController(AppDbContext db, IClienteWooCommerce 
             Eventi = eventi, ConteggiEventi = conteggi, InCorso = blocco.InCorso, Verificato = verifica, MotoreSospeso = motore.Value.Sospeso,
             DaRiprovare = await db.VenditeDaRiprovare.AsNoTracking().OrderByDescending(v => v.UltimoTentativoIl).Take(50).ToListAsync(),
             IndirizzoWooCommerce = $"{basso}/api/webhooks/woocommerce", IndirizzoStripe = $"{basso}/api/webhooks/stripe",
+            IndirizzoWebhook = indirizzoWebhook, IndirizzoWebhookValido = WebhookWooCommerce.IndirizzoValido(indirizzoWebhook),
+            WebhookNegozio = statoWebhook, ErroreWebhook = erroreWebhook,
         });
+    }
+
+    /// <summary>
+    /// Crea nel negozio i webhook verso il portale che mancano e riattiva gli altri con indirizzo e segreto del portale (al
+    /// posto del connettore PHP). L'indirizzo è quello mostrato nella pagina, che l'utente conferma.
+    /// </summary>
+    [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = Policy.Integrazioni)]
+    public async Task<IActionResult> AllineaWebhook(string indirizzo)
+    {
+        var atteso = webhook.Indirizzo($"{Request.Scheme}://{Request.Host}");
+        if (!string.Equals(indirizzo, atteso, StringComparison.Ordinal))
+        {
+            Errore("L'indirizzo dei webhook è cambiato nel frattempo: ricontrollalo e riprova.");
+            return RedirectToAction(nameof(Index), new { verifica = true });
+        }
+        try
+        {
+            var (creati, aggiornati, inPausa) = await webhook.AllineaAsync(atteso, HttpContext.RequestAborted);
+            Conferma($"Webhook del negozio verso {atteso}: {creati} creati, {aggiornati} aggiornati e attivi" + (inPausa > 0 ? $", {inPausa} doppioni messi in pausa." : "."));
+        }
+        catch (DomainException ex) { Errore(ex.Message); }
+        catch (ErroreWooCommerce ex) { Errore($"WooCommerce non ha accettato i webhook: {ex.Message}"); }
+        return RedirectToAction(nameof(Index), new { verifica = true });
     }
 
     [HttpPost, ValidateAntiForgeryToken]

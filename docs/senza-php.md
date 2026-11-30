@@ -28,7 +28,7 @@ coupon e abbonamenti in modo che WooCommerce faccia da solo la cosa giusta, e do
 | Avvio e fine della prova, piano acquistato dopo | Il portale li ricava dagli ordini (webhook): ordine con il codice → prova avviata, con la durata del regime; piano acquistato dallo stesso cliente dopo la prova → conversione. |
 | Link `?revolut_code=` dalla landing | Il questionario del portale (decisione 8), che gira sulla landing del negozio, mette nel carrello la prova e applica il codice con le Store API di WooCommerce, poi porta al checkout. |
 | Abbonamento di prova a costo zero e scadenza via WP-Cron | Prodotti di prova semplici o abbonamenti nativi; la scadenza la segue il portale. |
-| Tag ActiveCampaign "Revolut" | Portale, che ha già ActiveCampaign. |
+| Tag ActiveCampaign "Revolut" | Portale, che ha già ActiveCampaign: quando dagli ordini vede una prova confermata (pagata, avviata, non rimborsata) chiede il tag una volta per codice, e se ActiveCampaign non risponde riprova dopo 2, 4, 8… minuti fino a un giorno (`TagClientiRevolut`). Il tag cliente "Revolut" di AutomateWoo che il plugin metteva anche nel negozio (tassonomia `user_tag` di WordPress) non serve più (decisione dell'utente, 30/11/2026): basta quello di ActiveCampaign. |
 | Creazione dei webhook | Portale, con `POST /wc/v3/webhooks` intestati all'utente della chiave API. |
 | Credito apertura (decisione 7), questionario in WordPress, coda eventi, rotte di diagnostica, bundle | Eliminati. |
 | CCM (vecchio plugin coupon) | Disattivato. |
@@ -51,8 +51,14 @@ Negozio locale in `strumenti/negozio-prova` (WordPress Playground, WooCommerce s
 | Un codice Revolut non vale sui piani a pagamento | ok |
 | Coupon partner nativo: 10% solo sui prodotti inclusi (30 € su un piano da 300 €, niente sull'apertura esclusa) | ok |
 | Il portale crea il webhook degli ordini via API | ok |
-| Consegna del webhook al portale | non verificabile in locale: WordPress non consegna a indirizzi privati né a porte non standard; va provata con il portale su un indirizzo pubblico HTTPS |
+| Consegna del webhook al portale | ok con il portale su `127.0.0.1:8080` (stesso host del negozio, porta ammessa da WordPress); sulle altre porte WordPress la blocca |
 | Un solo codice con sconti per prodotto (plugin `consulens-sconti-prodotto`): 45 € sul piano al 15%, 60 € sulla dichiarazione al 50%, nulla sull'apertura fuori policy; senza plugin sarebbero 210 € | ok |
+| Coupon creato **dal portale** (copia del database locale collegata al negozio di prova): pubblicato con prodotti inclusi e policy, al checkout 45 € + 60 € e nulla sull'apertura. La pubblicazione attuale dei coupon va già bene: nessuna modifica al portale, a parte l'HTTP ammesso solo per un negozio sul computer stesso | ok |
+| Codici Revolut gestiti **dal portale in modalità nativa** (`Campagne:Modalita` = `Nativa`): il lotto diventa 3 coupon monouso da 10 caratteri, un cliente usa un codice e ordina la prova a 0 €, il portale legge la prova dagli ordini (regime forfettario, 6 mesi), disattivare il lotto fa scadere i coupon e riattivarlo li riapre | ok |
+| Scadenza dei coupon: `date_expires_gmt` è in sola lettura e `null` non toglie una scadenza; si scrive `date_expires` con l'ora UTC esplicita e il testo vuoto per toglierla (corretto anche nei coupon partner, che riattivati restavano scaduti) | ok |
+| Webhook creati **dal portale** (fase 10d): dalla pagina Integrazioni 4 creati e quello che aveva creato il connettore ("Consulens Portal - order.created") ripreso con indirizzo e segreto del portale; tutti e 5 attivi | ok |
+| Filtro degli ordini nel portale: un ordine senza coupon partner né codice arriva ed è scartato senza salvarlo (anche i `coupon.created` dei codici Revolut creati dal portale); la prova con il codice e il piano comprato dopo si salvano | ok |
+| Dai webhook, senza premere nulla: prova avviata (forfettario, 6 mesi), tag "Revolut" chiesto (in attesa: nella prova ActiveCampaign non era configurato) e conversione con il piano; gli eventi elaborati non conservano il contenuto | ok |
 | Abbonamenti e rinnovi | in attesa dello .zip di WooCommerce Subscriptions |
 
 Da notare: WooCommerce salva i codici in minuscolo (il portale li confronta senza distinguere maiuscole e minuscole) e
@@ -63,8 +69,8 @@ in Italia il checkout vuole la provincia.
 | Sotto-fase | Contenuto |
 |---|---|
 | 10a **(in parte fatta il 30/11/2026)** | Negozio di prova (WordPress, WooCommerce, WooCommerce Subscriptions) per verificare i comportamenti nativi: tipi di coupon, abbonamenti, carrelli misti, Store API dalla landing. Fatto senza Subscriptions (vedi le verifiche sopra); mancano abbonamenti e rinnovi |
-| 10b | Coupon partner nativi pubblicati dal portale, e scelta per il coupon con sconti per prodotto |
+| 10b **(fatta il 30/11/2026)** | Coupon partner nativi pubblicati dal portale (la pubblicazione attuale funziona così com'è), e scelta per il coupon con sconti per prodotto (plugin minimo) |
 | 10c | Rinnovi: lavoro giornaliero che corregge gli abbonamenti dopo l'anniversario, decorrenze calcolate dal portale |
-| 10d | Webhook creati dal portale, filtro degli ordini lato portale, tag ActiveCampaign |
-| 10e | Codici Revolut come coupon nativi (10 caratteri), prove e conversioni dagli ordini, questionario nella landing |
+| 10d **(fatta il 30/11/2026)** | Webhook creati dal portale (`WebhookWooCommerce`, pagina Integrazioni), filtro degli ordini all'arrivo (`FiltroWebhookWoo`), prove e conversioni dai webhook e tag ActiveCampaign "Revolut" (`TagClientiRevolut`). I rinnovi con attribuzione manuale non portano più l'attribuzione nell'ordine (la aggiungeva il connettore): li sistema la 10c leggendo l'abbonamento |
+| 10e **(codici fatti il 30/11/2026)** | Codici Revolut come coupon nativi (10 caratteri), prove e conversioni dagli ordini: `Campagne:Modalita` = `Nativa`, `CampagneNative`. Resta il questionario nella landing |
 | 10f | Guida al cambio e al ritorno indietro |

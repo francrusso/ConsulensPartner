@@ -67,6 +67,7 @@ internal sealed class CodiceCampagnaConfiguration : IEntityTypeConfiguration<Cod
         b.Property(x => x.Etichetta).HasMaxLength(40).IsRequired();
         b.Property(x => x.CodiceProtetto).HasMaxLength(600);
         b.Property(x => x.Nota).HasMaxLength(CodiceCampagna.LunghezzaNota).IsRequired();
+        b.Property(x => x.ErroreTag).HasMaxLength(CodiceCampagna.LunghezzaErroreTag);
         b.Ignore(x => x.Usato);
         b.Ignore(x => x.Eliminato);
         // L'ultima lettura dal plugin, in colonne: prove e acquisti si filtrano e paginano nel database.
@@ -89,6 +90,7 @@ internal sealed class CodiceCampagnaConfiguration : IEntityTypeConfiguration<Cod
         b.HasOne<LottoCodici>().WithMany().HasForeignKey(x => x.LottoId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => x.Impronta).IsUnique();
         b.HasIndex(x => new { x.LottoId, x.CreatoIl });
+        b.HasIndex(x => new { x.TagCliente, x.ProssimoTentativoTag });
     }
 }
 
