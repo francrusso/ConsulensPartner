@@ -75,6 +75,7 @@ builder.Services.AddSingleton<BloccoSincronizzazione>();
 builder.Services.AddSingleton<CodaWebhook>();
 builder.Services.Configure<OpzioniMotore>(builder.Configuration.GetSection("Motore"));
 builder.Services.Configure<OpzioniPagamentiMensili>(builder.Configuration.GetSection("PagamentiMensili"));
+builder.Services.AddScoped<AbbonamentiWoo>();
 builder.Services.AddScoped<ServizioVendite>();
 builder.Services.AddScoped<ServizioCommissioni>();
 builder.Services.AddScoped<ServizioAttribuzioni>();

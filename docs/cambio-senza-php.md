@@ -22,8 +22,9 @@ Da fare con calma, nei giorni precedenti.
 
 **Bloccanti.** Senza questi il cambio non si fa:
 
-1. **Fase 10c fatta** (rinnovi degli abbonamenti). Oggi è il connettore ad aggiungere agli ordini di rinnovo
-   l'attribuzione manuale e le decorrenze delle commissioni. Senza la 10c, quei rinnovi non porterebbero più commissioni.
+1. **Fase 10c fatta** (rinnovi degli abbonamenti). Attribuzioni e decorrenze degli abbonamenti, che oggi aggiunge il
+   connettore, le calcola già il portale; mancano il lavoro che corregge gli abbonamenti dopo l'anniversario e la
+   verifica con WooCommerce Subscriptions nel negozio di prova.
 2. **Il nuovo portale è in produzione** (fase 9), a un indirizzo pubblico HTTPS. Dietro un proxy deve ricevere
    l'indirizzo vero dei visitatori (header inoltrati, fase 8), altrimenti il limite di richieste del questionario
    vale per tutti insieme.

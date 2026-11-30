@@ -300,6 +300,10 @@ public sealed class WooFinto : CP.Infrastructure.WooCommerce.IClienteWooCommerce
     public List<System.Text.Json.JsonElement> Coupon { get; } = [];
     public List<System.Text.Json.JsonElement> Ordini { get; } = [];
     public List<System.Text.Json.JsonElement> Webhook { get; } = [];
+    /// <summary>Abbonamenti di WooCommerce Subscriptions per gli elenchi (<c>subscriptions?parent=…</c>).</summary>
+    public List<System.Text.Json.JsonElement> Abbonamenti { get; } = [];
+    /// <summary>Percorsi letti con <see cref="LeggiAsync"/>.</summary>
+    public System.Collections.Concurrent.ConcurrentQueue<string> Letture { get; } = new();
     /// <summary>Percorsi letti con <see cref="TuttiAsync"/> (per controllare i filtri della sincronizzazione).</summary>
     public System.Collections.Concurrent.ConcurrentQueue<string> Elenchi { get; } = new();
     public Dictionary<string, System.Text.Json.JsonElement> Risorse { get; } = [];
@@ -310,16 +314,22 @@ public sealed class WooFinto : CP.Infrastructure.WooCommerce.IClienteWooCommerce
     /// <summary>Errori preparati per le scritture, per percorso: stato HTTP e corpo.</summary>
     public Dictionary<string, (System.Net.HttpStatusCode Stato, string Corpo)> ErroriScrittura { get; } = [];
 
-    public Task<System.Text.Json.JsonElement> LeggiAsync(string percorso, CancellationToken ct = default) =>
-        Risorse.TryGetValue(percorso, out var r) ? Task.FromResult(r)
+    public Task<System.Text.Json.JsonElement> LeggiAsync(string percorso, CancellationToken ct = default)
+    {
+        Letture.Enqueue(percorso);
+        return Risorse.TryGetValue(percorso, out var r) ? Task.FromResult(r)
             : throw new CP.Infrastructure.WooCommerce.ErroreWooCommerce($"WooCommerce 404: {percorso}", System.Net.HttpStatusCode.NotFound);
+    }
 
     public Task<List<System.Text.Json.JsonElement>> TuttiAsync(string percorso, CancellationToken ct = default)
     {
         Elenchi.Enqueue(percorso);
         return Task.FromResult(percorso.StartsWith("coupons", StringComparison.Ordinal) ? Coupon.ToList()
             : percorso.StartsWith("orders", StringComparison.Ordinal) ? Ordini.ToList()
-            : percorso.StartsWith("webhooks", StringComparison.Ordinal) ? Webhook.ToList() : []);
+            : percorso.StartsWith("webhooks", StringComparison.Ordinal) ? Webhook.ToList()
+            : percorso.StartsWith("subscriptions?parent=", StringComparison.Ordinal)
+                ? Abbonamenti.Where(a => a.GetProperty("parent_id").ToString() == percorso["subscriptions?parent=".Length..].Split('&')[0]).ToList()
+            : []);
     }
 
     public Task<int> ContaAsync(string percorso, CancellationToken ct = default) => Task.FromResult(Coupon.Count);

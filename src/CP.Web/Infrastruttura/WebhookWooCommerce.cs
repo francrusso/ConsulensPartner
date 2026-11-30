@@ -19,7 +19,7 @@ public sealed class FiltroWebhookWoo(AppDbContext db, ServizioCampagne campagne)
 {
     /// <summary>
     /// Un ordine si salva se il portale ha già la sua vendita, se ha un coupon partner, se porta l'attribuzione del connettore
-    /// (finché c'è il plugin) o se riguarda un codice di una campagna. I coupon dei codici delle campagne li crea il portale
+    /// (finché c'è il plugin), se viene da un abbonamento (rinnovo) o se riguarda un codice di una campagna. I coupon dei codici delle campagne li crea il portale
     /// stesso: i loro eventi non servono. Gli altri eventi si salvano come prima.
     /// </summary>
     public async Task<bool> DaSalvareAsync(string argomento, JsonElement corpo, CancellationToken ct = default)
@@ -31,6 +31,9 @@ public sealed class FiltroWebhookWoo(AppDbContext db, ServizioCampagne campagne)
         var id = LetturaVendite.Testo(corpo, "id");
         if (id is not null && await db.Vendite.AnyAsync(v => v.Piattaforma == Piattaforma.WooCommerce && v.IdEsterno == id, ct)) return true;
         if (corpo.TryGetProperty("consulens_subscription_attributions", out var a) && a.ValueKind == JsonValueKind.Array && a.GetArrayLength() > 0) return true;
+        // Un rinnovo può contare per l'abbonamento (coupon del primo ordine o collegamento manuale) anche senza coupon: lo
+        // decide l'elaborazione leggendo l'abbonamento, e se non conta il contenuto si svuota subito.
+        if (AbbonamentiWoo.IdAbbonamenti(corpo).Any()) return true;
         if (corpo.TryGetProperty("meta_data", out var meta) && meta.ValueKind == JsonValueKind.Array
             && meta.EnumerateArray().Any(m => LetturaVendite.Testo(m, "key") == "_consulens_coupon_code" && LetturaVendite.Testo(m, "value") is { Length: > 0 }))
             return true;

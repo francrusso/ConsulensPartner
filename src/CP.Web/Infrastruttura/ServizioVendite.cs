@@ -44,7 +44,7 @@ public sealed record DifferenzaRicalcolo(Piattaforma Piattaforma, string Vendita
     decimal? ImportoPrima, decimal ImportoDopo, StatoCommissione? StatoPrima, StatoCommissione StatoDopo, string? Motivo);
 
 public sealed class ServizioVendite(AppDbContext db, IClienteWooCommerce woo, IClienteStripe stripe, IOptions<OpzioniMotore> opzioni,
-    RegistroAttivita registro, TimeProvider orologio, ILogger<ServizioVendite> logger)
+    RegistroAttivita registro, TimeProvider orologio, ILogger<ServizioVendite> logger, AbbonamentiWoo abbonamenti)
 {
     private DateTime Adesso => orologio.GetUtcNow().UtcDateTime;
     private DatiMotore? _dati;
@@ -69,6 +69,8 @@ public sealed class ServizioVendite(AppDbContext db, IClienteWooCommerce woo, IC
     /// </summary>
     public async Task<Vendita?> OrdineWooAsync(JsonElement json, CancellationToken ct = default)
     {
+        // Senza connettore PHP attribuzioni e decorrenze degli abbonamenti le aggiunge il portale (fase 10c).
+        json = await abbonamenti.ArricchisciAsync(json, ct);
         var ordine = LetturaVendite.Ordine(json);
         var esistente = await db.Vendite.FirstOrDefaultAsync(v => v.Piattaforma == Piattaforma.WooCommerce && v.IdEsterno == ordine.Id.ToString(), ct);
         var attribuzioneManuale = ordine.AttribuzioneManuale;

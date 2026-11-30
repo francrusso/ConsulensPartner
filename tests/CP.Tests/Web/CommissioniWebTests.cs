@@ -371,6 +371,95 @@ public sealed class CommissioniWebTests : IDisposable
         Assert.Contains("Il collegamento è cambiato", await r.Testo());
     }
 
+    /// <summary>Un ordine come lo manda WooCommerce senza connettore: niente campi <c>consulens_*</c>.</summary>
+    private static string OrdineNudo(long id, string creato, string? coupon, long? rinnovoDi = null) => $$"""
+        {"id":{{id}},"status":"processing","currency":"EUR","total":"115.90","discount_total":"10.00",
+         "date_paid_gmt":"{{creato}}","date_created_gmt":"{{creato}}",
+         "billing":{"first_name":"Cliente","last_name":"Prova","email":"cliente@test.it"},
+         "coupon_lines":[{{(coupon is null ? "" : $"{{\"code\":\"{coupon}\"}}")}}],
+         "line_items":[{"product_id":10,"variation_id":0,"name":"Contabilità","quantity":1,"total":"90.00"}],
+         "meta_data":[{{(rinnovoDi is null ? "" : $"{{\"key\":\"_subscription_renewal\",\"value\":\"{rinnovoDi}\"}}")}}]}
+        """;
+
+    /// <summary>Abbonamento mensile 700 al prodotto 10, primo ordine 600 del 15/01/2026.</summary>
+    private void Abbonamento(string? primoCoupon, string meta = "")
+    {
+        var abbonamento = JsonDocument.Parse($$"""
+            {"id":700,"parent_id":600,"status":"active","billing_period":"month","billing_interval":"1","start_date_gmt":"2026-01-15T10:00:00",
+             "line_items":[{"product_id":10,"variation_id":0}],"meta_data":[{{meta}}]}
+            """).RootElement.Clone();
+        _app.Woo.Risorse["subscriptions/700"] = abbonamento;
+        _app.Woo.Abbonamenti.Add(abbonamento);
+        _app.Woo.Risorse["orders/600"] = JsonDocument.Parse(OrdineNudo(600, "2026-01-15T09:59:00", primoCoupon)).RootElement.Clone();
+    }
+
+    private Task<Vendita> VenditaDb(long ordine) => _app.ConDb(db => db.Vendite.AsNoTracking().SingleAsync(v => v.IdEsterno == ordine.ToString()));
+
+    [Fact]
+    public async Task Senza_connettore_il_portale_legge_dall_abbonamento_attribuzione_e_decorrenza_dei_rinnovi()
+    {
+        await Admin();
+        var rete = await Prepara();
+        Abbonamento("rossi10");
+
+        // Il primo ordine, con il coupon: la decorrenza è la sua creazione, prima annualità.
+        await Invia(WebhookWoo(OrdineNudo(600, "2026-01-15T09:59:00", "rossi10"), "order.created", "d-1"));
+        var primo = await VenditaDb(600);
+        Assert.Equal((rete.Mario.Id, false, "2026-01-15T09:59:00Z"), (primo.CollaboratoreId!.Value, primo.Ricorrente, Assert.Single(primo.Periodi).PeriodoIl));
+
+        // Undicesimo rinnovo (15/12/2026), senza coupon: l'attribuzione viene dal coupon del primo ordine, ancora prima annualità.
+        await Invia(WebhookWoo(OrdineNudo(610, "2026-12-15T10:00:20", null, rinnovoDi: 700), "order.created", "d-2"));
+        var undicesimo = await VenditaDb(610);
+        Assert.Equal((rete.Mario.Id, true, "2026-12-15T10:00:00Z"), (undicesimo.CollaboratoreId!.Value, undicesimo.Ricorrente, Assert.Single(undicesimo.Periodi).PeriodoIl));
+        Assert.Equal("ROSSI10", Assert.Single(undicesimo.Attribuzioni).CodiceCoupon!.ToUpperInvariant());
+        Assert.All(await _app.ConDb(db => db.Commissioni.AsNoTracking().Where(k => k.VenditaId == undicesimo.Id).ToListAsync()),
+            k => Assert.Equal(FaseCommissione.Iniziale, k.Dettaglio!.Fase));
+
+        // Il rinnovo dell'anniversario, creato qualche secondo dopo la scadenza: rinnovo.
+        await Invia(WebhookWoo(OrdineNudo(620, "2027-01-15T10:00:20", null, rinnovoDi: 700), "order.created", "d-3"));
+        var anniversario = await VenditaDb(620);
+        Assert.Equal("2027-01-15T10:00:00Z", Assert.Single(anniversario.Periodi).PeriodoIl);
+        Assert.All(await _app.ConDb(db => db.Commissioni.AsNoTracking().Where(k => k.VenditaId == anniversario.Id).ToListAsync()),
+            k => Assert.Equal(FaseCommissione.Rinnovo, k.Dettaglio!.Fase));
+
+        // Un ordine che il connettore ha già arricchito non costa chiamate.
+        var letture = _app.Woo.Letture.Count;
+        var elenchi = _app.Woo.Elenchi.Count;
+        await Invia(WebhookWoo(Ordine(3001, "processing", "rossi10", ",\"consulens_commission_periods\":[],\"consulens_subscription_attributions\":[]"), "order.created", "d-4"));
+        Assert.Equal((letture, elenchi), (_app.Woo.Letture.Count, _app.Woo.Elenchi.Count));
+    }
+
+    [Fact]
+    public async Task Senza_connettore_il_collegamento_manuale_dell_abbonamento_vale_per_i_rinnovi()
+    {
+        await Admin();
+        var rete = await Prepara();
+        Abbonamento(null, new System.Text.Json.Nodes.JsonObject
+        {
+            ["key"] = "_consulens_commission_attribution",
+            ["value"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["version"] = 2, ["firstOrderId"] = 600, ["couponCode"] = "",
+                ["manualAttribution"] = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["primaryCollaboratorId"] = rete.Mario.Id.ToString(), ["networkCollaboratorIds"] = new System.Text.Json.Nodes.JsonArray(), ["customerOrigin"] = "direct",
+                },
+            },
+        }.ToJsonString());
+
+        // Il rinnovo arriva anche senza coupon (lo tiene il filtro all'ingresso) e va al collaboratore scelto a mano, senza rete.
+        await Invia(WebhookWoo(OrdineNudo(610, "2026-03-15T10:00:10", null, rinnovoDi: 700), "order.created", "d-1"));
+        var rinnovo = await VenditaDb(610);
+        Assert.Equal(rete.Mario.Id, rinnovo.AttribuzioneManuale!.PrincipaleId);
+        Assert.Equal(30m, (await Commissioni()).Single(k => k.BeneficiarioId == rete.Mario.Id).Importo);
+        Assert.DoesNotContain(await Commissioni(), k => k.BeneficiarioId == rete.Luca.Id);
+
+        // Un rinnovo di un abbonamento che non conta si elabora e non lascia nulla.
+        await Invia(WebhookWoo(OrdineNudo(611, "2026-03-15T10:00:10", null, rinnovoDi: 999), "order.created", "d-2"));
+        Assert.False(await _app.ConDb(db => db.Vendite.AnyAsync(v => v.IdEsterno == "611")));
+        Assert.Equal(EventoWebhook.PayloadRimosso, (await _app.ConDb(db => db.EventiWebhook.SingleAsync(e => e.IdEsterno == "d-2"))).Payload);
+    }
+
     [Fact]
     public async Task Vendite_e_commissioni_richiedono_i_loro_permessi()
     {
